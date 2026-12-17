@@ -13,7 +13,7 @@
       "evidenceKind": "ratchet",
       "verification": "verified",
       "title": "leanPCS privacy PIOP sumcheck at 21,981 gas: coset8 scatter-Horner products on the flipped-k2 round loop",
-      "status": "submitted",
+      "status": "provisional",
       "points": "0",
       "impact": null,
       "dependencies": [
@@ -22,7 +22,7 @@
       ],
       "report": "reports/pr-868-45cd81d40c68-22e1479fd5c9.json",
       "run": "https://github.com/MuncleUscles/pq-ratchets/actions/runs/50075110302",
-      "updatedAt": "2026-12-17T14:44:19.863Z",
+      "updatedAt": "2026-12-17T14:44:23.750Z",
       "commentId": 7761144433,
       "githubAuthorId": 216289991,
       "prCreatedAt": "2026-12-16T05:05:38Z",
