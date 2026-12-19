@@ -19,9 +19,9 @@
       "dependencies": [],
       "report": "reports/pr-879-662caa65fa29-7a8435b17c79.json",
       "run": "https://github.com/MuncleUscles/pq-ratchets/actions/runs/50490988913",
-      "updatedAt": "2026-12-19T13:07:32.985Z",
+      "updatedAt": "2026-12-19T13:09:37.647Z",
       "commentId": 7810355510,
-      "mergeFailedAt": "2026-12-19T09:36:29.499Z",
+      "mergeFailedAt": "2026-12-19T13:09:37.647Z",
       "githubAuthorId": 163109274,
       "prCreatedAt": "2026-12-16T12:18:15Z",
       "needsResume": true
