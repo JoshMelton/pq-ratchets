@@ -13,17 +13,19 @@
       "evidenceKind": "ratchet",
       "verification": "verified",
       "title": "sphincs-fors-wots-evm: 13,924 gas by sharing one keccak scratch window across every FORS and WOTS chain node",
-      "status": "provisional",
+      "status": "rejected",
       "points": "0",
       "impact": null,
       "dependencies": [],
       "report": "reports/pr-874-bb7e7ed61840-0ecc126c5ce4.json",
       "run": "https://github.com/MuncleUscles/pq-ratchets/actions/runs/50492779318",
-      "updatedAt": "2026-12-19T13:35:22.347Z",
+      "updatedAt": "2026-12-19T13:35:25.563Z",
       "commentId": 7867489312,
       "githubAuthorId": 79483711,
       "prCreatedAt": "2026-12-16T06:00:26Z",
-      "needsResume": true
+      "failureKind": "jury-rejection",
+      "needsResume": true,
+      "decidedAt": "2026-12-19T13:35:25.563Z"
     },
     {
       "id": "pr-879-662caa65fa29-7a8435b17c79",
