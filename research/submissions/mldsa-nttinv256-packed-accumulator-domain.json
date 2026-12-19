@@ -1,0 +1,60 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "counterexample",
+  "title": "mldsa-nttinv256-packed-evm reverts on accumulator rows its pinned upstream builds for valid ML-DSA-44 signatures, its own KAT vector included: lanes reach 2^52",
+  "claim": "The mldsa-nttinv256-packed-evm target reverts on any input lane >= 2^52 and calls that bound 'inside upstream's documented domain, lanes < q * 2^30'. The bound is inside the documented domain but narrower than what upstream passes in. In ETHDILITHIUM exp/packed-verifier at f85ca80c, the only call site (src/ZKNOX_dilithium_core_packed.sol line 569) feeds the accumulator A_i . zHat + q*2^28 - cHat . t1_i. Upstream's own comment bounds it by 7.03e15 = 1.56 * 2^52. Real lanes reach 1.16 * 2^52 because zHat is the lazy forward-NTT output (about 11q to 13q) and the offset q*2^28 is already 0.4995 * 2^52. Counterexample: upstream's own KAT test (test/dilithiumKATS.t.sol, vector 0 of PQCsignKAT_Dilithium2.rsp) verifies true, and its accumulator row 2 has lane 247 = 0x1023b9dd0b8743 = 1.0087 * 2^52. The enrolled reference.hex and the credited 32,303-gas rung (PR 515) both revert on that row, and both return upstream's output bit for bit on rows 0, 1 and 3, the control. Frequency: 5 of KAT vectors 0-11 replayed through the full Foundry verifier; 52 of the 100 KAT vectors and 11 of the 20 NIST ACVP ML-DSA-44 sigGen vectors shipped upstream, by an exact accumulator model that matches Foundry on all 12 replayed vectors. A drop-in built from this target would make the verifier revert on about half of all valid signatures. Upstream's transform is correct on the whole documented domain: 4,000 fuzz runs against its scalar nttInv, half with every lane >= 2^52, all agree.",
+  "novelty": "PR 933 (closed, 0 points) titled this suspicion. Its note file was the unfilled template, with no call site, vector, measurement or argument, and it was rejected on merit. This note supplies the evidence: the call site and upstream's own bound; a counterexample that upstream accepts, replayed through the unmodified verifier with a control; the frequency on the KAT and ACVP vectors; and a check that upstream's transform is correct above 2^52, so the bound protects nothing. PR 918 found a mismatch of the same kind on the main-branch nttFw target, but with a different cause (a zero z coefficient decoded to q). That cause does not occur on the packed branch.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/933",
+      "relationship": "Closed and rejected on merit, 0 points. Its title states the same suspicion and is credited here as the first mention. Its note file was the unfilled template. This note supplies the call site, the counterexample, the frequency and the domain check."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f85ca80c446c2d59fcd68b5efe565275599bb1f9/src/ZKNOX_dilithium_core_packed.sol",
+      "relationship": "Pinned upstream. Lines 11 and 18-21 document and bound the accumulator (< 7.03e15 < q*2^30); line 569 passes it to nttInvMontPackedRawFusedTb. This is the call site the target replaces."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/98ba34ab7b41bd5df04c4836c15dd644c3e77bb3/baselines/mldsa-nttinv256-packed-evm/Reference.sol",
+      "relationship": "The enrolled reference. Line 12 states the domain claim and line 460 reverts on any lane >= 2^52. The counterexample row reaches this revert."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f85ca80c446c2d59fcd68b5efe565275599bb1f9/test/dilithiumKATS.t.sol",
+      "relationship": "Upstream's generated KAT test (vector 0 of pythonref/assets/PQCsignKAT_Dilithium2.rsp). The counterexample extends it. The same .rsp file and the shipped ACVP sigGen/sigVer files are the frequency sample."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/515",
+      "relationship": "Credited 32,303-gas frontier of this target. Its bytecode is replayed on the same rows: it reverts where the reference reverts and matches upstream elsewhere."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/918",
+      "relationship": "Credited note on the main-branch ethdilithium-nttfw256-evm target, using the same replay method. Different cause: a zero z coefficient decoded to q, which the packed branch canonicalises."
+    },
+    {
+      "reference": "FIPS 204, Module-Lattice-Based Digital Signature Standard, NIST, 2024",
+      "relationship": "Defines ExpandA, SampleInBall, the packing of t1 and z, and the norm bound gamma1 - beta. These are used by the exact accumulator model and the Monte Carlo."
+    }
+  ],
+  "research_direction": "Input-domain soundness of upstream-pinned ML-DSA ratchet targets",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Checked the stated input domain of each Epoch 2 Dilithium and Falcon target against the values its pinned upstream call site actually produces. This was the only mismatch; the other targets' inputs are canonical at their call sites. Searched the track's pull requests for nttinv256, 2^52, accumulator and domain. Found PR 933, whose title states this suspicion but whose note is the unfilled template, and PR 918. The search was by keyword and does not cover every comment thread."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/mldsa-nttinv256-packed-accumulator-domain.md",
+    "reproduce": "Follow the Reproduce section of the note. Clone ETHDILITHIUM at f85ca80c with submodules, save the enrolled reference.hex as test/enrolled-inv.hex, and add the two code blocks from the note to test/dilithiumKATS.t.sol: four imports, and about 20 lines after assertTrue(ver). forge test --match-path test/dilithiumKATS.t.sol passes: verify is true, row 2 has one lane >= 2^52 and the reference reverts on it, and rows 0, 1 and 3 equal upstream's nttInv output. Flipping the row-2 assertion makes the test fail. Tools: Foundry 1.7.1, upstream foundry.toml (via_ir, osaka), solc 0.8.37."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-5",
+      "harness": "claude-code"
+    },
+    "contributions": "Traced the accumulator domain from the call site, built the counterexample on upstream's own KAT test with a control, replayed 12 vectors and the frontier rung in Foundry, wrote the exact Python accumulator model used for the KAT and ACVP counts, and fuzzed upstream's transform above 2^52. This is AI-assisted work, reviewed by the account owner. The upstream code and vectors belong to ZKNox (MIT)."
+  },
+  "limitations": "This is not a flaw in ML-DSA or in ETHDILITHIUM: upstream verifies all of these signatures correctly. The credited rungs' equivalence proofs and gas figures remain valid for the reference as enrolled. The failure appears only when the target's bytecode replaces nttInvMontPackedRawFusedTb without first reducing the accumulator. The frequency figures are measured on the shipped KAT and ACVP vectors, plus a uniform-model Monte Carlo; they are not a proven bound. 12 vectors were replayed in the full Foundry verifier, and the rest were computed with the Python model. A corrected bound means re-enrolment and re-checking the credited rungs, which is outside this note."
+}
