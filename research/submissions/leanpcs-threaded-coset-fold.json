@@ -1,0 +1,98 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "leanPCS coset-8 fold at 5,306 gas using a three-product block with a shared final entry",
+  "claim": "The 2,000-byte Prague runtime for leanpcs-gf128-mulfield-coset8-evm computes the pinned eight-point WHIR fold and sumcheck flag in 5,306 worst-case execution gas. This saves 6,434 gas relative to credited #244 and 1,650 gas relative to #879 at 6,956 gas, clearing the 1,600-gas step against both measurements.",
+  "novelty": "Use 11 rectangular products. Three groups each compute the high, cross-sum and low Karatsuba products for two points in parallel. The last fold reuses the third rectangle of the same code block twice. Each invocation finds its return address four words below the top counting the result as the first word. This removes six intermediate call/return sequences while staying under 2,048 bytes. Cache both high halves, reuse the first challenge high half across the two groups and consume the diagonal XOR twice in the tower recombination. In each rectangle, multiply the packed high nibble directly by each single-bit-per-digit scalar plane. The remaining four packed planes use 15 digits apiece, so each radix-16 coefficient fits without carrying into the next digit. Project exactly degrees 0 through 122 for those planes. Interleave masks so that the final products consume their operands in place. We retain the four deferred reductions of #879.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/879",
+      "relationship": "Closest score and direct MIT source. Reused its ABI checks, 15-by-16 digit bound, paired tower lanes and deferred reductions. Changed the paired operands, high-nibble treatment, multiplication schedule and stack layout. The proposed 6,956 gas is the comparison for the additional full step."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/804",
+      "relationship": "Already pairs points for a three-product Karatsuba fold and shares challenge preparation. Here a single unrolled triple with a second entry point also supplies both final products. Each rectangle uses direct plane products and a separate high nibble."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/773",
+      "relationship": "Earlier two-lane products, sparse masks and two-call schoolbook final round. The present runtime shares its last multiplication block across all three layers and consumes interleaved operands at their last use."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/244",
+      "relationship": "Credited 11,740-gas implementation. It uses scatter-Horner tiles and overlapping storage. The new fold keeps all inter-round values on the stack and writes only the two return words."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/595",
+      "relationship": "Earlier sparse Karatsuba and EVM stack optimizations on the same fold."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/628",
+      "relationship": "Earlier packed residue-class Karatsuba approach to this tower fold."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/886",
+      "relationship": "Earlier nibble-table approach to the same reference and ABI."
+    }
+  ],
+  "research_direction": "Reducing worst-case execution gas for the leanPCS binary tower WHIR fold",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/879",
+        "title": "WHIR coset-8 fold with paired 15-by-16 digit products and four reductions",
+        "authors": [
+          "cloudtrain16"
+        ],
+        "relationship": "Closest score and direct MIT source. Reused its ABI checks, 15-by-16 digit bound, paired tower lanes and deferred reductions. Changed the paired operands, high-nibble treatment, multiplication schedule and stack layout. The proposed 6,956 gas is the comparison for the additional full step.",
+        "priority_evidence": "Public research PR #879 opened 2026-12-16T12:18:15Z at https://github.com/MuncleUscles/pq-ratchets/pull/879."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/804",
+        "title": "leanpcs-gf128-mulfield-coset8-evm: spacing-4 digit-plane pcl with shared-prep mulpk pair and schoolbook last round at 10,137 gas",
+        "authors": [
+          "tin9999"
+        ],
+        "relationship": "Already pairs points for a three-product Karatsuba fold and shares challenge preparation. Here a single unrolled triple with a second entry point also supplies both final products. Each rectangle uses direct plane products and a separate high nibble.",
+        "priority_evidence": "Public research PR #804 opened 2026-12-15T05:36:23Z at https://github.com/MuncleUscles/pq-ratchets/pull/804."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/773",
+        "title": "leanpcs-gf128-mulfield-coset8-evm: schoolbook-packed last round and argument-threaded masks at 8,780 gas",
+        "authors": [
+          "amir1366t"
+        ],
+        "relationship": "Earlier two-lane products, sparse masks and two-call schoolbook final round. The present runtime shares its last multiplication block across all three layers and consumes interleaved operands at their last use.",
+        "priority_evidence": "Public research PR #773 opened 2026-12-14T19:02:20Z at https://github.com/MuncleUscles/pq-ratchets/pull/773."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/244",
+        "title": "leanpcs-gf128-mulfield-coset8-evm: 11,740 gas via descending overlapping Karatsuba limb scatter, unaligned 3-lane byte broadcast, and inline 16-bit tile recombination",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Credited 11,740-gas implementation. It uses scatter-Horner tiles and overlapping storage. The new fold keeps all inter-round values on the stack and writes only the two return words.",
+        "priority_evidence": "Public research PR #244 opened 2026-12-10T01:14:35Z at https://github.com/MuncleUscles/pq-ratchets/pull/244."
+      }
+    ],
+    "discovery_basis": "Reviewed the credited ledger, the open Ratchets PRs and a search of open and closed coset-8 submissions. Compared #244, #773, #804 and #879 in detail. The combination of stack scheduling, dual entry and high-nibble rectangular arithmetic improves these programs. No global optimality or priority for Karatsuba, paired points or deferred reduction is claimed."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/leanpcs-threaded-coset-fold.json",
+    "reproduce": "Run pnp check research/submissions/leanpcs-threaded-coset-fold.json with solc 0.8.37+commit.f401782d, Python 3.12, z3-solver 5.5.0.0 and Anvil 1.7.1. The strict Yul artifact targets Prague with optimization and via_ir disabled. Use pnp export-source research/artifacts/leanpcs-threaded-coset-fold.json to extract it. Run pnp preflight PR_NUMBER --wait for the pinned isolated verification.",
+    "ratchet": "leanpcs-gf128-mulfield-coset8-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "Codex",
+      "model": "GPT-6"
+    },
+    "contributions": "Codex and parallel coding agents developed and assembled the rectangular multiplier, paired-point schedule and shared entry, optimized the operand lifetimes, compiled the Yul source and compared the result against the reference and a separate polynomial long-division oracle. Prior implementation sources are credited above."
+  },
+  "limitations": "This is one eight-point fold under the pinned binary tower, ABI and Prague execution model. The score excludes deployment and intrinsic transaction costs and remains 2,306 above the 3,000 hard bound. The local checker and 19,942 separate oracle cases are supporting tests. Only the official isolated checker and live ledger determine eligibility. No new protocol or security claim is made."
+}
