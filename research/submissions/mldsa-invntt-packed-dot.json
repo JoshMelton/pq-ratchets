@@ -1,0 +1,85 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ML-DSA packed inverse NTT in 27,999 gas using two-slot dot products",
+  "claim": "The mldsa-nttinv256-packed-evm implementation uses 27,999 worst-case successful execution gas on Prague. It saves 4,304 gas against the 32,303-gas record #515 and preserves the pinned reference success conditions and return bytes under the zero-value call model.",
+  "novelty": "Pack alternate input lanes in two 128-bit slots. Bias both odd lanes by K = 18437745669480105474, a multiple of q = 8380417. Keep the original 52-bit mask. Two carry bits of this same biased operand also expose the bounds needed to prove equivalence. The packed sum and difference have nonnegative slots below 2^65. To produce a*l + b*h modulo q from l + B*h with B = 2^128, precompute d = b/B and e = (a-d)/B modulo q. Multiplication by d + B*e wraps away only B^2*h*e. The remainder l*d + B*(l*e + h*d) fits and gives the desired residue with one MOD. Each output folds its twiddles into these coefficients. Rotate one shared load mask every eleven words. The remainder of the runtime, starting at the conditional jump, matches #515.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/515",
+      "relationship": "Starting point and credited 32,303-gas implementation. Reuses its biased row outputs and the entire 13,110-byte suffix including the two later passes. Replaces the arithmetic and loading schedule of the first pass."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/325",
+      "relationship": "Earlier credited 32,951-gas implementation. The MSIZE shift count and output canonicalization reach this work through #515."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/716",
+      "relationship": "Concurrent 29,642-gas claim using MOD on ingress and a division-by-256 identity in the last stage. Here all four ingress outputs use packed linear combinations and the last stage stays identical to #515."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/743",
+      "relationship": "Related first-pass optimization using raw weighted differences, folded Montgomery constants and div-256 scaling. This submission instead combines pairs of 128-bit slots in each product and leaves the later reductions intact."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/457",
+      "relationship": "Related packed-pair projection on the separate compact ETHDILITHIUM inverse target. This four-lane implementation projects with a wrapping MUL and an ordinary MOD after adding a carry-checked multiple of q."
+    },
+    {
+      "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f85ca80c446c2d59fcd68b5efe565275599bb1f9/src/ZKNOX_NTT_dilithium_mont.sol",
+      "relationship": "MIT upstream implementation supplying the reference transform, inverse twiddles and Montgomery dataflow. The benchmark adds the ABI and bounds checks."
+    }
+  ],
+  "research_direction": "evm-packed-linear-combinations",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/515",
+        "title": "mldsa-nttinv256-packed-evm: 32,303 gas via layer biases carried through the sums",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Starting point and credited 32,303-gas implementation. Reuses its biased row outputs and the entire 13,110-byte suffix including the two later passes. Replaces the arithmetic and loading schedule of the first pass.",
+        "priority_evidence": "Public pq-ratchets PR #515 available before this submission. Status at comparison was merged."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/325",
+        "title": "ML-DSA packed inverse NTT at 32,951 gas via dual lazy inner sums and all-ingress MSIZE",
+        "authors": [
+          "Lord-Bogdanoff"
+        ],
+        "relationship": "Earlier credited 32,951-gas implementation. The MSIZE shift count and output canonicalization reach this work through #515.",
+        "priority_evidence": "Public pq-ratchets PR #325 available before this submission. Status at comparison was merged."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/f85ca80c446c2d59fcd68b5efe565275599bb1f9/src/ZKNOX_NTT_dilithium_mont.sol",
+        "title": "ETHDILITHIUM packed inverse NTT",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "MIT upstream implementation supplying the reference transform, inverse twiddles and Montgomery dataflow. The benchmark adds the ABI and bounds checks.",
+        "priority_evidence": "Pinned upstream commit f85ca80c446c2d59fcd68b5efe565275599bb1f9 for the Epoch 2 target."
+      }
+    ],
+    "discovery_basis": "Compared the pinned ZKNOX reference and merged #515 and #325 with public research PRs on this target and related packed projection work. The comparison is limited to the benchmark and available public descriptions. No global priority claim."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/mldsa-invntt-packed-dot.json",
+    "reproduce": "Run pnp check research/submissions/mldsa-invntt-packed-dot.json with the pinned Z3, Anvil and solc 0.8.37+commit.f401782d. The compiler rebuilds the Yul using --strict-assembly --evm-version prague --bin. Run pnp export-source research/artifacts/mldsa-invntt-packed-dot.json to inspect the commented source. Use pnp preflight PR_NUMBER --wait for hosted verification.",
+    "ratchet": "mldsa-nttinv256-packed-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "gpt-6",
+      "harness": "Codex"
+    },
+    "contributions": "Developed the two-slot multiplication constants, carry-aware bias, load layout and rotating stack schedule with GPT-6 in Codex. Parallel agents contributed the packed arithmetic design, independent range proofs and review. Reused the attributed #515 suffix. Generated strict Yul with verbatim EVM chunks, checked all 256 coefficient pairs and tested the runtime against the reference."
+  },
+  "limitations": "Standalone execution gas excludes deployment, transaction overhead and the full signature verifier. Runtime grows from 21,940 to 24,319 bytes, leaving 257 bytes under EIP-170. The checker models calls with zero value. The result is 21,999 gas above the configured 6,000 hard bound. No optimality claim."
+}
