@@ -1,0 +1,99 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Interleave three ML-DSA-65 unpacking windows at 6,073 gas",
+  "claim": "The pinned evm-equivalence-v1 checker measured 6,073 worst-case Prague execution gas for unpackZ65(bytes32[20]). This saves 251 gas (3.97%) over my credited 6,324 in #1072, 189 against the public 6,262 in #1073, and 6,272 gas (50.81%) over the 12,345 reference. Solc reproduced all 2,043 runtime bytes. The checker proves identical success decisions and all 2,080 success bytes, including the flag, for all calldata in its domain at zero call value. Revm confirmed the maximum. The successful path costs 5,870 instruction gas and 203 memory gas. A scalar model and interpreter agreed with the reference on 6,284 payloads and 15 rejections. An independent interpreter verified the stack peak of 99 words and 1,056 rejection cases at 51 gas.",
+  "novelty": "I changed how unpackZ65 moves and consumes operands after #1072 merged. I credit brilliantnodes in #1073 for preloading inputs and future jump addresses for pairs. My schedule instead works in seven groups of three. At entry, the stack ends in [bad,z,z,y,Z0,hiX,L,loX]. Z0 holds four operands including the modulus also used by a new tail product. The loop pairs x and adds two more sets of product operands above it. I interleave partial sums for x, y and z so all three can use these large constants. Four swaps both save a live result and expose an input. SWAP9 brings x up for its last product, SWAP15 brings z up, SWAP9 finishes y, and SWAP6 finishes z. No operand requires a DUP beyond 16. SWAP11 and JUMP then expose the next ten operands and replace its destination with the running flags.\n\nComputing the shift-40 column first lets me share one bias across three stores per window. Memory order and the five full-window products match #1072. The final ten bytes use different products. One selects the low eight bytes of load(610). The other uses a quotient of load(635) to place three disjoint copies of the final nine bytes, one truncated. The two products share the ten-slot frame with a tail bound. Complementing both operands of the tail XOR preserves every bit and lets the bound be consumed in place. The Yul comments include the assembly, an independent generator and checks for all nibble routes and carry bounds.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1072",
+      "relationship": "My credited 6,324-gas implementation supplies the full-window product constants, flag identity and sequential MSIZE stores. Its four-window loop uses a moving calldata cursor and a shift on one load per window."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1073",
+      "relationship": "brilliantnodes describes a preloaded stack of input pairs and continuation addresses for two-window passes at 6,262 gas. I adopt the preload idea and masked XOR. The three-window stack, operand reuse and output order within the calculation are new here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1064",
+      "relationship": "filipmm reached 7,500 gas using paired loads, three windows per pass and cached constants. I credit those shared techniques here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1069",
+      "relationship": "The enrolled port defines the packed arithmetic, coefficients, ABI and flag. I keep its field order and exact packed carry behavior."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1065",
+      "relationship": "ZKNOX developed the multiply-based gather. I preserve the MIT notice from this source."
+    },
+    {
+      "reference": "https://github.com/ethereum/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/yul/lib/MLDSA65Z.yul",
+      "relationship": "The target pins nconsigny/evm-pq-verifiers, now under ethereum. I retain the first four products, output layout and flag semantics."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1060",
+      "relationship": "This public proposal inlines the decoder and folds constants."
+    }
+  ],
+  "research_direction": "Interleave partial sums and reuse full-window and tail operands in the standalone unpackZ65 decoder",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/ethereum/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/yul/lib/MLDSA65Z.yul",
+        "title": "MLDSA65Z and the verifier's packed z representation",
+        "authors": [
+          "nconsigny",
+          "ethereum/evm-pq-verifiers contributors"
+        ],
+        "relationship": "The verifier supplies the original packed layout and arithmetic. This change retains the #1072 extension for full windows, changes their scheduling and uses new tail constants.",
+        "priority_evidence": "The enrolled verifier revision 1329b29e precedes this change and is identified in the target metadata."
+      },
+      {
+        "reference": "https://github.com/ZKNoxHQ/ETHDILITHIUM/blob/b530378cbeba2060f7c3c245199c66771067c4b6/src/ZKNOX_dilithium65_core_dot.sol",
+        "title": "ETHDILITHIUM packed 20-bit coefficient extraction",
+        "authors": [
+          "ZKNOX"
+        ],
+        "relationship": "The upstream file credits this source for the original method and constants. The artifact preserves the MIT notice.",
+        "priority_evidence": "ETHDILITHIUM commit b530378, dated 19 December 2026, is cited in the header of the pinned port."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1072",
+        "title": "Unpack ML-DSA-65 at 6,324 gas with one load per window",
+        "authors": [
+          "evgk"
+        ],
+        "relationship": "My credited 6,324-gas implementation supplies the full-window product constants, flag identity and sequential MSIZE stores. Its four-window loop uses a moving calldata cursor and a shift on one load per window.",
+        "priority_evidence": "Merged in the research branch at 3fc9e44c on 30 December 2026 before this follow-up work began."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1073",
+        "title": "ML-DSA-65 unpackZ via a stack of input words and jump destinations",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "brilliantnodes describes a preloaded stack of input pairs and continuation addresses for two-window passes at 6,262 gas. I adopt the preload idea and masked XOR. The three-window stack, operand reuse and output order within the calculation are new here.",
+        "priority_evidence": "The two-window strategy appears in the public description of PR #1073 dated 30 December 2026."
+      }
+    ],
+    "discovery_basis": "I checked the enrolled source, the previous credited record, contemporaneous PR #1073 and prior Ratchets layout proposals. The ledger reported #1072 at 6,324 on 30 December 2026 at 20:38 UTC. This round began after the merge of #1072. These references describe the scope of my search."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/unpackz65-triples.json",
+    "reproduce": "Use pnp check research/submissions/unpackz65-triples.json with the full verifier at 6787c0b2, Python 3, z3-solver 5.5.0.0, anvil v1.7.1 and RATCHET_SOLC pointing to solc 0.8.37+commit.f401782d. Require a source rebuild and a measured evm-equivalence-v1 verdict. Static validation alone cannot establish the gas claim. Strict Yul, Prague, optimization off. The embedded Python generator also checks the digit maps and prints the runtime.",
+    "ratchet": "mldsa65-unpackz-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x8d594416821aca329a18C9C9a25f8B1DE6f3e297",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "Codex",
+      "workflow": "Parallel instruction scheduling, independent testing and symbolic verification"
+    },
+    "contributions": "evgk with OpenAI Codex. Agents explored byte selection, stack order, output scheduling and independent tests. I integrated the interleaved schedule and tail, verified the carry bounds, rebuilt the runtime and replayed the pinned checker. Credit to brilliantnodes for stacked inputs and jump destinations."
+  },
+  "limitations": "Measured gas covers this Prague frame only. The 2,043-byte runtime leaves five bytes under the cap. The guard rejects invalid lengths, selectors and nonzero values with empty data at 51 execution gas before preloading. The pinned theorem concerns zero value. I tested nonzero calls separately. The Yul verbatim object requires relocated labels, slice-specific framing and offsets, an explicit output cursor and caller-specific return handling for an inline port. The final load requires 184 zero padding bits. The stack reaches 99 words, which must fit alongside the caller’s live operands in an inline port. A full verifier would require its own measurements. The 1,500-gas hard bound remains open."
+}
