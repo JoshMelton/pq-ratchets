@@ -1,0 +1,63 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "P-521 field multiplication at 658 gas: limbs that never move and a limb check that consumes them",
+  "claim": "For p521-field-mul-evm the worst-case Prague exec_gas over all feasible successful calls is 658. The reference costs 1,037 and the current merged record is 692 (PR #1074), so this is 34 gas below the record (minimum step 10). The runtime is 348 bytes (cap 2,048). The pinned evm-equivalence-v1 checker proves that the success flag and the 160-byte return data equal those of the reference for every calldata.",
+  "novelty": "The arithmetic is the schoolbook 5 x 5 product with the factor 16 wrap (2^525 = 16 mod p) of the reference. The gain is in the schedule. (1) The ten limbs are loaded once and stay in place at the bottom of the stack; all 50 factor reads are DUPs, with no SWAP in the product columns. (2) The limb bounds are checked last. The limbs are then dead, so seven plain ORs consume them, where a check at the start needs a DUP for each limb. (3) One shifted word covers both limb sizes: ((G >> 4) | a4 | b4) >> 101, where G is the OR of the eight 105-bit limbs. The selector is folded into G through calldataload(0) xor (selector << 224), whose low bits are a0 >> 32 and vanish above bit 105 for a valid a0. Size, selector and limbs share one JUMPI. (4) Columns 0 and 1 stay on the stack unmasked, and each is masked once, in the final fold. (5) MSIZE supplies three addresses or sizes.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/p521-field-mul-evm/Reference.sol",
+      "relationship": "Pinned reference. The candidate is proved equivalent to it; its ABI, revert conditions and return encoding are reproduced exactly."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1074",
+      "relationship": "Current merged record, 692 gas, with selector-folded validation, MSIZE and CODESIZE constants and a searched column schedule. It was opened after this candidate was finished; its source was not used."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1071",
+      "relationship": "Earlier merged record, 707 gas, hand-written Yul with a selector-folded limb check. It was opened after this candidate was finished; its source was not used."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1066",
+      "relationship": "Earlier merged record, 717 gas, with an OR-folded limb check in two shifts and the column sums computed first, compiled by solc via-IR. It appeared while this work was in progress; its source was not used."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1058",
+      "relationship": "First merged record, 810 gas. It introduced the OR tree over shifted limbs and the joint size and selector guard on this target. Its source was read before this schedule was written."
+    }
+  ],
+  "research_direction": "Stack scheduling of multi-limb prime field multiplication in EVM bytecode",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+        "title": "nconsigny/evm-pq-verifiers src/p521/yul/lib/P521Field.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Source of p521Multiply: limb layout, column formulas and carry chain, all kept.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "Counted the unavoidable operations of the schoolbook product (25 MUL, 24 ADD, 10 loads, 5 stores, carries and masks), then looked for a stack layout that adds as little as possible to that count. Moving the limb check to the end removed the largest overhead. In this layout 8 gas is spent on stack handling outside the product operands. Karatsuba pairing was estimated by hand and gave no saving, because a MUL costs only 5 gas."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/p521-field-mul-v1.json",
+    "reproduce": "Run the pinned evm-equivalence-v1 checker of pnp.fun@6787c0b2 on the artifact (ratchet/run.py, or pnp check on this record). It rebuilds the runtime from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimizer off), compares it byte for byte, and proves equivalence. Local run: result pass, 658 against 1,037, pairs 6 bv, Z3 time 0.3 s. Hosted preflight is authoritative.",
+    "ratchet": "p521-field-mul-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x61A20910667331e7507e2c3B7442816D82446601",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-6",
+      "harness": "claude-code"
+    },
+    "contributions": "The candidate, its analysis and this record were produced by an AI coding agent (Claude Code) run by the account owner. The pinned checker was run on the exact artifact."
+  },
+  "limitations": "The gain over the record is a constant 34 gas for one multiplication; inside a point operation the calldata, selector and limb checks would not be repeated. The source is a Yul object made of verbatim bytecode blocks, each preceded by its assembly and a sentence on its purpose; it is not readable as Yul expressions. Only this kernel at this ABI was optimised, not its callers. Revert payloads and revert-path gas are not compared by the checker. No optimality is claimed."
+}
