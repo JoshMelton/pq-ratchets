@@ -1,0 +1,55 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "ML-DSA-65 unpackZ at 7,500 gas: z windows read from calldata, three windows per pass, constants on the stack",
+  "claim": "For mldsa65-unpackz-evm the candidate's worst-case Prague exec_gas over all feasible successful zero-value calls is 7,500. That is 4,845 gas (39.2%) below the 12,345-gas pinned reference, with no credited rung yet. It is also 1,788 gas below the best open rung, PR #1060, which the same pinned checker measures locally at 9,288. Runtime code is 1,848 bytes (cap 2,048). It is rebuilt from single-file Yul source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimize=false), carries an SPDX MIT header, and returns the same 2,080-byte output (64 coefficient words plus the norm flag word) as upstream MLDSA65Z.zfields/zlast with MLDSACore.readZ.",
+  "novelty": "The candidate keeps upstream's zfields/zlast gather terms, coefficient words (Q + 2^19 - f per 64-bit lane) and norm-flag formula unchanged. It changes only how the data reaches them: (1) No 640-byte calldatacopy. Each 30-byte window is formed directly as or(and(not(M), calldataload(at+3)), and(M, calldataload(at+1))). In the first window the selector bytes fall only in bits that every zfields input mask clears. (2) Three windows per loop pass (7 passes instead of 21 iterations), with constant calldata and memory offsets from two pointers. (3) Repeated constants are computed once and held on the stack: the byte-interleave masks, Q + 2^19 and the 20-bit field mask per lane, the two norm-flag lane constants, and the moduli 2^256-1, 2^252-1 and 2^244-1. Every use is then a 1-byte DUP. This stops solc from re-encoding the moduli as shift/sub sequences, and it frees the code size that the 3x unroll needs under the 2,048-byte cap. A single verbatim PUSH0 NOT keeps not(0) opaque, so the unoptimized Yul code transform holds these values on the stack.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/mldsa65-unpackz-evm/Reference.sol",
+      "relationship": "Enrolled 12,345-gas reference, upstream's production zfields/zlast/readZ at nconsigny/evm-pq-verifiers@1329b29e. The candidate is proved equivalent to it, and its gather constants and norm-flag terms are reused verbatim."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/yul/lib/MLDSA65Z.yul",
+      "relationship": "Upstream MLDSA65Z.yul (MIT): the SWAR mulmod field gather and the parallel norm-bound flag that this rung keeps unchanged."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1060",
+      "relationship": "Open, unjudged rung on this target. It claims ~9,288 gas and the pinned checker measures 9,288 locally. It inlines coefficients/mwindow in Solidity and keeps the calldatacopy to memory. This candidate was developed independently from the reference."
+    }
+  ],
+  "research_direction": "Cutting memory staging, loop overhead and constant re-encoding in the ML-DSA-65 z bit-unpacker used by the mainnet MLDSA65 verifier",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/yul/lib/MLDSA65Z.yul",
+        "title": "nconsigny/evm-pq-verifiers src/mldsa/yul/lib/MLDSA65Z.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Upstream z-unpacking code (zfields/zlast and MLDSACore.readZ) pinned by the target. Its gather and flag terms are kept unchanged.",
+        "priority_evidence": "Pinned in target.json at commit 1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff."
+      }
+    ],
+    "discovery_basis": "Started from the enrolled Reference.sol and its pinned target.json on 2026-12-30. Checked all open and merged PRs on MuncleUscles/pq-ratchets for this target: only #1060 (9,288 gas) is open. The changes are three steps: calldata windows instead of the memory copy, a 3x unroll, and stack-held constants under the unoptimized Yul code transform. Each step was measured on the public corpus with anvil, then the final source was checked with the pinned evm-equivalence-v1 checker at pnp.fun@6787c0b2 in --local-dev mode."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/mldsa65-unpackz-calldata-windows.json",
+    "reproduce": "The pinned checker at pnp.fun@6787c0b2 runs scripts/verify_ratchet.py --checker evm-equivalence-v1 --local-dev (z3-solver plus anvil 1.7.1, Prague). It rebuilds the 1,848-byte runtime from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimize=false) and reports result pass. Paths: 3 reference and 2 candidate. Pairs: 3 bv and 1 int, 0 refinements. Z3 time 2.6 s. The candidate worst case is 7,500 gas against the 12,345-gas reference (hash a87e901c...53e6), replayed on revm. Local run: 3.7 s wall, 107 MB peak RSS. Hosted preflight is authoritative.",
+    "ratchet": "mldsa65-unpackz-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x215BF2d21A85010E3C2Fa20ca50E45dF476993CC",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Designed the calldata-window read, the three-window loop pass and the stack-held constant schedule with AI coding assistance. Built the Yul source with the pinned solc and checked equivalence and gas with the pinned local checker. The upstream code and the open rung are credited in prior_art.",
+    "agent": {
+      "model": "claude-opus-5-5",
+      "harness": "claude-code"
+    }
+  },
+  "limitations": "Equivalence covers the success flag and the exact 2,080-byte return data for all calldata at call value 0. Revert payloads and revert-path gas are not compared. The size and selector checks are merged into one guard. The rung changes no arithmetic: the gather, coefficient and flag terms are upstream's, so their semantics are exactly the reference's. The 7,500 gas figure is far above the 1,500 hard bound, and no optimality is claimed. Code size is 1,848 of the 2,048 bytes allowed. The local run is diagnostic, and hosted preflight and the worker are authoritative."
+}
