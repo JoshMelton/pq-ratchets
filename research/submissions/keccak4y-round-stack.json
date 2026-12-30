@@ -1,0 +1,42 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "keccak4y 1-round 4-way Keccak-f[1600] at 2,830 exec_gas: lanes read from calldata, theta on the stack, output at 0",
+  "claim": "The artifact computes exactly the reference round4(uint256[25],uint256) of nconsigny/evm-pq-verifiers Keccak4y (theta, rho, pi, chi, iota on four packed 64-bit lanes per word, including the lane-complemented chi) at 2,830 exec_gas on the pinned evm-equivalence-v1 checker, down from the 3,151 baseline. The round expressions are the reference ones, transformed mechanically: the 25 lanes are read with calldataload instead of being copied to memory, the five column parities and the five theta D words stay on the stack instead of round-tripping through memory at 0x6a0-0x7c0, the five internal functions are inlined, and the 800-byte output is written at offset 0, so memory never grows past 800 bytes instead of 2,016.",
+  "novelty": "First rung on this target, enrolled 2026-12-30. The reference spends its overhead outside the round: a calldatacopy of 800 bytes, ten mstore/mload round trips for the theta words, five internal calls, and memory expansion to 0x7e0 because the output sits at 0x340. This rung removes that overhead and keeps every bitwise expression of the round unchanged, so the equivalence is with the reference expression by expression.",
+  "prior_art": [],
+  "research_direction": "Memory-traffic elimination around the 4-way packed Keccak round of a mainnet ML-DSA-65 verifier.",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/yul/lib/Keccak4y.yul",
+        "title": "Keccak4y.yul",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "The upstream round whose expressions are kept; only the data movement around them changes.",
+        "priority_evidence": "Pinned upstream of the target (MIT)."
+      }
+    ],
+    "discovery_basis": "Read the enrolled Reference.sol and the target (baseline 3,151, step 30, hard bound 400) right after enrollment (pq-ratchets #1057, 2026-12-30 17:34 UTC). Listed all PRs on this repository since then: the other three new targets have open rungs (#1058, #1059, #1060), and this one had none."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/keccak4y-round-stack.json",
+    "reproduce": "pnp check research/submissions/keccak4y-round-stack.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --metadata-hash none --no-cbor-metadata --optimize --optimize-runs 200 --bin-runtime) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp export-source research/artifacts/keccak4y-round-stack.json extracts the verified upstream-ready source; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "keccak4y-round-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xcD6c31246d9BFa8f21C2e213e7A4c3B563A0AeB6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-5",
+      "harness": "claude-code"
+    },
+    "contributions": "Wrote the transformation of the reference (calldata loads, stack-resident theta, inlined rows, output at 0), compiled it with the pinned solc and checked it locally with the evm-equivalence-v1 diagnostic. Prepared with Claude Code (claude-opus-5-5) for the account owner."
+  },
+  "limitations": "Removes overhead around the round; the 25 rotations, theta and chi keep the reference instruction count. The hard bound of 400 needs a different round (fewer rotations, or a different lane packing), which this rung does not attempt."
+}
