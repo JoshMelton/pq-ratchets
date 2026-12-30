@@ -1,0 +1,37 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "fndsa512-product-evm: 32,970 exec_gas via 16-word passes with scratch-copied operands and per-lane MSTOREs",
+  "claim": "A 2,031-byte runtime for the enrolled ratchet fndsa512-product-evm (FN-DSA-512 pointwise product s2 * h * NINV mod 12289 with 14-bit public-key unpacking and the h >= q flag word, from nconsigny/evm-pq-verifiers@1329b29e src/fndsa/yul/lib/FNDSACore.yul, product) reaches exec_gas 32,970 against the 44,206 baseline (11,236 gas, 25.4% less), within the 2,048-byte code cap. The pinned evm-equivalence-v1 checker, run locally under the hosted limits, proves it equivalent to the reference (same success condition and the same 4,128 bytes of return data for all calldata) and measures 32,970 gas; the hosted preflight gives the binding figure. The source is a Yul object of verbatim blocks, each preceded by its assembly listing, rebuilt byte for byte by solc 0.8.37. Method: the 128-iteration loop becomes 8 passes of 16 words; each pass copies its 16 s words and 112 public-key bytes into scratch memory with two CALLDATACOPY, so every operand is one MLOAD at a constant offset (s lanes 0-2 by MLOADs at 0, 8 and 16 bytes lower, masked to 64 bits; lane 3 by a shift; each 7-byte h word masked to 56 bits); each of the four MULMOD results is written by its own MSTORE, highest address first, instead of shift-and-or packing, and one MCOPY per pass moves the 16 output words; loop constants stay on the stack. The flag word keeps the reference's per-word expression ((y * M) & MASK) + C unchanged. This lowers the cost of a building block of the FN-DSA verifier that the track's Epoch-3 list enrolls.",
+  "novelty": "New in this rung: (1) per-pass scratch copies of the s words and public-key bytes so that all loads use constant MLOAD offsets, with s lanes read by offset loads instead of shift chains; (2) per-lane MSTOREs in descending address order, whose zero-filled prefix only covers bytes not yet written, replacing the reference's shift-and-or packing and per-word store, plus one MCOPY per 16 words; (3) hand stack scheduling of the 16-word pass under the 2,048-byte cap. Reused unchanged: the reference's MULMOD lane arithmetic and its flag expression. Nothing is credited on this ratchet yet. The open PR #1059 (36,565 gas, preflight passed, not credited) unrolls the same loop 16 times with pointer arithmetic and keeps shift-and-or packing and per-word calldata loads; this rung is 3,595 gas below it and was written independently of its code.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+      "relationship": "nconsigny/evm-pq-verifiers@1329b29e src/fndsa/yul/lib/FNDSACore.yul, product: the upstream routine pinned as the reference (baselines/fndsa512-product-evm/Reference.sol, 44,206 gas); this rung computes the same outputs and flag word with a different schedule."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1059",
+      "relationship": "PR #1059 (36,565 gas, open): an uncredited rung on the same ratchet that unrolls the loop 16 times with pointer arithmetic; this rung uses scratch copies and per-lane stores instead and is 3,595 gas lower."
+    }
+  ],
+  "research_direction": "Lower the exact gas of the FN-DSA-512 verifier building blocks enrolled as Epoch-3 upstream-pinned ratchets",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Searched the pq-ratchets PRs for fndsa512-product on 2026-12-30 (only the enrolment PR #1057 and the open #1059) and read the pinned reference; the schedule was designed from the reference alone and checked by a differential test against the reference bytecode and the local pinned checker."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-product-16word-scratch-passes.json",
+    "reproduce": "pnp check research/submissions/fndsa512-product-16word-scratch-passes.json rebuilds the bytecode from artifact.source with solc 0.8.37+commit.f401782d (Yul, optimizer off) and, with python3 + z3 + anvil, runs the local evm-equivalence-v1 diagnostic; pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0xa61c1b753b6Fd9542790f8991fF8f8a93d56173b",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Design of the pass schedule, the bytecode generator and the hand stack scheduling, the differential tests and the local checker runs; written with an AI coding agent."
+  },
+  "limitations": "The figure is the local run of the pinned checker; the hosted preflight measures the binding value. The kernel is still one MULMOD, one MUL and the lane extraction per coefficient: no change of arithmetic (no packed NINV multiply, no lazy reduction) is attempted, so further rungs remain possible. The scratch buffers above the 4,128 returned bytes cost about 140 gas of memory expansion. The result is far above the 4,000 hard bound."
+}
