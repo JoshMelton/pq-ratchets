@@ -1,0 +1,55 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 pointwise product at 28,605 gas: the inverse of n is a power of two, so the field shifts disappear",
+  "claim": "For fndsa512-product-evm the worst-case Prague exec_gas over all feasible successful calls is 28,605. The reference costs 44,206 and the current merged record is 32,970 (PR #1062), so this is 4,365 gas below the record (minimum step 440). The runtime is 1,727 bytes (cap 2,048). The pinned evm-equivalence-v1 checker proves that the success flag and the 4,128-byte return data equal those of the reference for every calldata.",
+  "novelty": "The kernel needs s * h * n^-1 mod q for 512 lanes, with n^-1 = 12265. (1) 12265 = 2^-9 mod q. A 14-bit field of h left in place at bit t has value h * 2^t, so multiplying it by K = 2^(-9-t) mod q removes the shift and applies n^-1 in the same MUL. The lanes of s are also masked in place, and their power of two goes into the same K. No operand of a product is shifted down. (2) One load covers four 7-byte rows of h. One AND and one MUL prepare lane i of all four rows, at a pitch of 56 bits, and each row then takes a masked window as its MULMOD operand. (3) The same four window masks serve both operands. The passes of 16 rows from scratch memory, the store per lane and the MCOPY per pass follow the current record. The flag expression of the reference is kept for each row, including the carries between its overlapping copies.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/fndsa512-product-evm/Reference.sol",
+      "relationship": "Pinned reference. The candidate is proved equivalent to it; its ABI, revert conditions and return encoding are reproduced exactly."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1062",
+      "relationship": "Current merged record, 32,970 gas. The pass structure (16 rows copied to scratch memory, constant offsets, one MSTORE per lane with high addresses first, one MCOPY per pass) comes from this entry, whose source was read. The power-of-two scaling and the four-row preparation are new here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1059",
+      "relationship": "Earlier open entry, 36,565 gas, 16 rows per pass with moving pointers."
+    }
+  ],
+  "research_direction": "Lazy modular scaling in packed-lane NTT-domain products for FN-DSA verifiers",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Source of product: packing, lane order and flag expression, kept.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "Noticed that 512 * 12265 = 1 mod 12289, so every shift by a power of two can be absorbed into the constant that is multiplied anyway. A variant that also scaled the modulus (29,080 gas at that stage) was equivalent on tests but not decided by the checker, and was dropped. A packed version of the flag for four rows at once was also not decided for all 128 rows, so the reference expression is used for each row."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-product-v1.json",
+    "reproduce": "Run the pinned evm-equivalence-v1 checker of pnp.fun@6787c0b2 on the artifact (ratchet/run.py, or pnp check on this record). It rebuilds the runtime from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimizer off), compares it byte for byte, and proves equivalence. Local run: result pass, 28,605 against 44,206, Z3 time about 15 s. Hosted preflight is authoritative.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x61A20910667331e7507e2c3B7442816D82446601",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-6",
+      "harness": "claude-code"
+    },
+    "contributions": "The candidate, its analysis and this record were produced by an AI coding agent (Claude Code) run by the account owner. The pinned checker was run on the exact artifact."
+  },
+  "limitations": "The row flags still cost about 35 gas per row, and the packed variant that would reduce this is not decided by the pinned checker within its limits. The scaling trick uses that n is a power of two and q is odd; it carries over to other NTT sizes, but the constants must be recomputed. The source is a Yul object made of verbatim bytecode blocks, each preceded by its assembly and a sentence on its purpose; it is not readable as Yul expressions. Only this kernel at this ABI was optimised, not its callers. Revert payloads and revert-path gas are not compared by the checker. No optimality is claimed."
+}
