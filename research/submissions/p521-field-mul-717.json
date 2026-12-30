@@ -1,0 +1,33 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "p521-field-mul-evm: 717 exec_gas via OR-folded limb validation and column-first scheduling in 286 bytes",
+  "claim": "The 286-byte Prague runtime evaluates mulP521(uint256[5],uint256[5]) (selector 0x99478cb0) for p521-field-mul-evm at 717 exec_gas worst-case frame gas, down from the 1,037 baseline and below the 810 frontier merged in PR #1058 by more than the 10-gas minimum step. It keeps the reference 5-limb (105/105/105/105/101-bit) schoolbook convolution modulo 2^521-1 with the factor-16 wrap, but validates all ten limbs with two OR-folded shift checks, folds the calldata-size and selector checks into one XOR test, and computes the five column sums before the carry chain so the via-IR scheduler keeps limbs stack-resident.",
+  "novelty": "Versus the reference (1,037): limb bounds were ten GT comparisons against two masks; here OR-ing the eight 105-bit limbs and shifting once, plus OR-ing the two 101-bit limbs and shifting once, proves every limb canonical with two shift tests. The size/selector gate becomes a single OR of two XORs. Column sums s0..s4 are formed before carry propagation, letting solc via-IR schedule the 25 MULs without memory spills. This Epoch 3 target was enrolled in PR #1057; the first credited rung is #1058 at 810 (merged 2026-12-30), which this beats by 93, more than the 10-gas minimum step.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+      "relationship": "Upstream p521Multiply reference pinned by the target; this rung restructures its validation and scheduling, arithmetic identical."
+    }
+  ],
+  "research_direction": "Validation folding and column-first scheduling for upstream-pinned PQ verifier kernels",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Target enrolled 2026-12-30 via pq-ratchets PR #1057. Searched open PRs on MuncleUscles/pq-ratchets for p521 on 2026-12-31: only #1058 (810 exec_gas) claims this target, merged 2026-12-30 as the live frontier; no other p521 slug in research/artifacts. Implementation written from the pinned Reference.sol spec without reading #1058 code. Search limits: GitHub PR titles and merged slugs only."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/p521-field-mul-717.json",
+    "reproduce": "pnp check research/submissions/p521-field-mul-717.json rebuilds bytecode from artifact.source with solc 0.8.37+commit.f401782d (--evm-version prague --via-ir --optimize --optimize-runs 200, no metadata) and runs the local evm-equivalence-v1 diagnostic (z3+anvil); pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "p521-field-mul-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x6753dba61e6b09d79a3a7fe4ec54b4faee0b9094",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Designed and implemented the OR-folded validation, XOR size/selector gate and column-first scheduling; verified by 3,030-case differential fuzz against the reference (random, max/zero limbs, mask+1 per position, wrong selector/size, nonzero value) with zero mismatches, plus the local pinned checker."
+  },
+  "limitations": "717 exec_gas is far above the 150 hard bound; further rungs would need fewer than 25 MULs (Karatsuba) or cheaper carry handling. Equivalence is checker-proved against the pinned reference, including revert behavior on non-canonical limbs, wrong selector/size and nonzero value; revert payloads are empty as in the reference."
+}
