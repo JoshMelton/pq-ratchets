@@ -1,0 +1,69 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "p521-field-mul-evm: 692 exec_gas via selector-folded validation, MSIZE/CODESIZE constants and searched column scheduling (324 bytes)",
+  "claim": "The 324-byte Prague runtime evaluates mulP521(uint256[5],uint256[5]) (selector 0x99478cb0) for p521-field-mul-evm, enrolled 2026-12-30 from nconsigny/evm-pq-verifiers@1329b29e (src/p521/yul/lib/P521Field.yul: p521Multiply) with a 1,037 exec_gas baseline and 10-gas minimum step; the credited frontier is 717 exec_gas (PR #1066), with an open 707-gas rung (PR #1071) ahead in the queue. Local anvil Prague frame-gas measurement gives 1,037 for the pinned reference and 692 for this candidate (frame 3,662 vs 3,317 under identical wrapper framing), pending the pinned checker's own measurement; 692 beats both the merged 717 frontier and the open 707 rung by more than the 10-gas step. The 5-limb (4x105-bit + 101-bit) cyclic convolution mod 2^521-1 with fold factor 16 is unchanged. Validation is exact against the reference, including nonzero-callvalue rejection: limb a0's bound is checked inside the selector word via shr(73, xor(calldataload(0), K)) for K = selector<<224, the remaining 105-bit limbs are OR-folded into one shr(105, ...) indicator, the 101-bit limbs into shr(101, or(a4,b4)), calldatasize is checked via xor(calldatasize(), codesize()) with the runtime padded to exactly 324 bytes, and callvalue via lt(0, callvalue()); all indicators OR into a single conditional revert. Column expression trees, load order and validation-tree shape were searched over thousands of permutations under solc 0.8.37 via-IR with a static gas counter, then hand-patched: store offsets 96/128 and return length 160 are materialized with MSIZE (memory is already expanded to exactly those sizes), the 324 size constant with CODESIZE, and the callvalue indicator with LT. Differential anvil checks against the reference bytecode matched success and returndata on 417 cases: 200 random canonical inputs, 100 bit-flipped inputs, each limb at and past its bound (bits 104/105/106/200/255, 100/101/102/200/255 for limb 4), max-limb, zero and identity operands, short/trailing calldata, wrong selector, empty calldata, and callvalues 1, 2, 1e18, 2^151, 2^200 and 2^255.",
+  "novelty": "New rung on the Epoch 3 p521-field-mul-evm target (enroll PR MuncleUscles/pq-ratchets#1057, policy 636e11dd), improving the credited 717-gas frontier (PR #1066, merged 2026-12-30) by 25 gas and the open 707-gas rung (PR #1071) by 15 gas, beyond the 10-gas minimum step in either queue order. Selector-folded a0 validation with an exact callvalue indicator, CODESIZE-as-calldatasize constant, MSIZE store/return constants, and a permutation-searched column schedule replace the earlier guard trees; convolution arithmetic is identical.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+      "relationship": "Pinned upstream p521Multiply (MIT) whose semantics and limb-bound boundary this rung preserves; reference baseline 1,037 exec_gas, 429 bytes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1066",
+      "relationship": "Credited 717 exec_gas frontier rung (merged 2026-12-30); this candidate beats it by 25 gas."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1071",
+      "relationship": "Open 707 exec_gas rung ahead in the queue; this candidate beats it by 15 gas, beyond the 10-gas step, so it remains valid if #1071 merges first."
+    }
+  ],
+  "research_direction": "Selector-folded validation and MSIZE/CODESIZE constant materialization for small EVM field kernels.",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+        "title": "Upstream P521Field.p521Multiply (pinned reference)",
+        "authors": [
+          "nconsigny/evm-pq-verifiers contributors"
+        ],
+        "relationship": "Pinned reference defining the ABI (mulP521(uint256[5],uint256[5]), selector 0x99478cb0), 5-limb layout, canonical limb bounds and convolution semantics retained by this artifact.",
+        "priority_evidence": "Reference pinned by enrollment PR #1057, merged 2026-12-30, before this submission."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1066",
+        "title": "p521-field-mul-evm 717 exec_gas frontier rung",
+        "authors": [
+          "pq-ratchets contributors"
+        ],
+        "relationship": "Credited frontier this rung improves by 25 gas.",
+        "priority_evidence": "PR #1066 merged into research at bea7e7a before this submission; credited frontier 717 exec_gas."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1071",
+        "title": "p521-field-mul-evm 707 exec_gas open rung",
+        "authors": [
+          "pq-ratchets contributors"
+        ],
+        "relationship": "Open rung ahead in the queue; selector-folded a0 validation idea is also used there, independently re-derived and combined here with exact callvalue checking, CODESIZE/MSIZE constants and a searched schedule.",
+        "priority_evidence": "PR #1071 open at 707 exec_gas before this submission; this candidate measures 692, beating it by more than the 10-gas step."
+      }
+    ],
+    "discovery_basis": "Permutation search over load order, column expression trees, validation-tree shape and optimizer runs under solc 0.8.37 via-IR with a static gas counter, followed by hand patching of constant materialization (MSIZE/CODESIZE/LT) and anvil frame-gas calibration against the pinned reference."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/p521-field-mul-692.json",
+    "reproduce": "pnp check research/submissions/p521-field-mul-692.json validates the record and artifact; bytecode rebuilds byte-for-byte from artifact.source with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague); pnp preflight PR_NUMBER --wait runs the pinned isolated checker.",
+    "ratchet": "p521-field-mul-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5E558BD7778d2A66EAAE8f13892D52Cf59EEC21C",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "contributions": "Designed and implemented the selector-folded exact validation, permutation search over column schedules, MSIZE/CODESIZE constant patching, anvil frame-gas calibration and the 417-case differential corpus. Built with an AI coding agent under the contributor's direction. Upstream reference code is MIT-licensed (nconsigny/evm-pq-verifiers), credited in the source header."
+  },
+  "limitations": "Equivalence covers success flag and exact return data as established by evm-equivalence-v1; revert payloads and failure-path gas are not scored. The 692 figure is a local frame-gas-delta estimate pending pinned-checker measurement, far above the 150 hard bound, so deeper rungs remain open."
+}
