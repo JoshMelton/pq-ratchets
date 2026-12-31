@@ -1,0 +1,90 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "Reuse corrected columns in the four-way Keccak round at 2,025 gas",
+  "claim": "The pinned evm-equivalence-v1 checker gives 2,025 worst-case successful Prague execution gas for round4(uint256[25],uint256). This saves 31 gas over #1070 at 2,056, clearing the 30-gas step. It saves 1,126 gas (35.73%) over the 3,151 reference. Solc reproduced all 1,937 bytes from the Yul source, within the 4,096-byte cap. The checker proved the same success decision and all 800 success bytes for every calldata length below 2^32 at zero value. Revm confirmed the maximum. An independent interpreter and four scalar rounds agreed with the pinned reference on 15,368 valid calls. The interpreter also matched the reference on 1,312 rejections, including 256 nonzero call values.",
+  "novelty": "Compute C4, C0 and C2 first. These parities determine D3 and D1 without C3 or C1. Define X[i] = A[i] XOR D[i mod 5]. Compute X3, X8, X13 and X18 once, keep them for rotation, and XOR them with A23 to get C3. The four D3 terms cancel. Use X1, X11, X16 and X21 with A6 for C1. Time that second parity between the shifts of C3 so C4 remains reachable. A cached rotation uses two DUPs in place of the DUP and SWAP on a freshly made X. Eight parity operands now cost one stack read apiece in place of a load and its literal, saving 24 gas before PC placement.\n\nWhile forming X6 in row 0, SWAP16 and SWAP14 save X5 and X15 in the slots for A6 and D1. The stack now exposes D0, D2 and D4 in turn. Rows 2, 3 and 4 consume them directly to form X20, X2 and X14. X2 trades places with D3 for X23. Two more direct uses than #1070 save six gas. The first 40 gas test the selector and size as disjoint fields plus CALLVALUE. This frees one more PC for a calldata read at the same guard cost. The independent path counts are 661 instructions here and 671 in #1070. No change to the cryptographic operation or its round representation is required.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/ethereum/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/yul/lib/Keccak4y.yul",
+      "relationship": "The enrolled one-round wrapper fixes the layout of four lanes per word and the internal complement convention. I keep those formulas and the arbitrary 256-bit round constant."
+    },
+    {
+      "reference": "https://github.com/ethereum/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/geas/lib/Keccak4y.eas",
+      "relationship": "Underlying implementation for the generated Yul. It explains the mask selection, chi layout and the use of swaps to retire stack words across planes. My schedule targets the standalone calldata interface."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1061",
+      "relationship": "Earlier use of calldata operands and stack-resident theta for the standalone round."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1063",
+      "relationship": "Prior stack schedule, masked rotations and ten DUPs for each chi, as described and carried forward by #1070. I keep the same chi operation count."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1070",
+      "relationship": "Direct predecessor. I keep MSIZE-based stores, PC-aligned reads, and the structure of the rotation and chi schedules. I change how the column parities are built, when corrections are consumed, and where and how the call is checked."
+    }
+  ],
+  "research_direction": "Reuse four corrected words per column and consume three corrections directly in the standalone four-way round",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/ethereum/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/yul/lib/Keccak4y.yul",
+        "title": "Four-way Keccak in Yul",
+        "authors": [
+          "ethereum/evm-pq-verifiers contributors"
+        ],
+        "relationship": "The enrolled one-round wrapper fixes the layout of four lanes per word and the internal complement convention. I keep those formulas and the arbitrary 256-bit round constant.",
+        "priority_evidence": "The upstream revision 1329b29e is pinned in the target and predates this change."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1061",
+        "title": "First credited four-way round at 2,830 gas",
+        "authors": [
+          "Ciugiu"
+        ],
+        "relationship": "Earlier use of calldata operands and stack-resident theta for the standalone round.",
+        "priority_evidence": "Merged on 30 December 2026 before #1070."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1063",
+        "title": "Stack-resident four-way schedule at 2,089 gas",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Prior stack schedule, masked rotations and ten DUPs for each chi, as described and carried forward by #1070. I keep the same chi operation count.",
+        "priority_evidence": "Opened on 30 December 2026 before #1070. Its technical relationship is documented in #1070."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1070",
+        "title": "Four-way round at 2,056 gas",
+        "authors": [
+          "pyggie"
+        ],
+        "relationship": "Direct predecessor. I keep MSIZE-based stores, PC-aligned reads, and the structure of the rotation and chi schedules. I change how the column parities are built, when corrections are consumed, and where and how the call is checked.",
+        "priority_evidence": "Merged on 30 December 2026. The live record was pr-1070-7d908b248a44-26b07b0b59f6 when checked on 31 December UTC."
+      }
+    ],
+    "discovery_basis": "I inspected the pinned source, the geas implementation it names, the enrolled reference, the artifact in #1070 and the earlier PRs. I developed and compared independent schedules for the calldata ABI. The source includes an annotated assembly listing, a reproducible generator, and the upstream MIT notice."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/keccak4y-paired.json",
+    "reproduce": "Use pnp check research/submissions/keccak4y-paired.json with the full verifier at 6787c0b2, Python 3, z3-solver 5.5.0.0, anvil v1.7.1 and RATCHET_SOLC pointing to solc 0.8.37+commit.f401782d. Require a source rebuild and a measured evm-equivalence-v1 verdict. Static validation alone cannot establish the gas claim. Strict Yul, Prague, optimization off. The embedded Python generator also checks the runtime digest and prints the runtime.",
+    "ratchet": "keccak4y-round-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x8d594416821aca329a18C9C9a25f8B1DE6f3e297",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "Codex",
+      "workflow": "Parallel instruction scheduling, independent testing and symbolic verification"
+    },
+    "contributions": "evgk with OpenAI Codex. Parallel agents explored changes to column scheduling, rotation, and row consumption. I integrated and audited the selected schedule, checked it against four scalar states and the reference, and used the pinned checker to verify the complete artifact."
+  },
+  "limitations": "The measured cost covers one successful call to the standalone internal round under Prague. It excludes transaction intrinsic gas and the caller. The full permutation uses a different state interface, so this does not establish a gas saving for a deployed verifier. The packed selector check uses the calldata length bound. The formal theorem uses zero call value. Nonzero values are rejected explicitly. The stack peaks at 25 words. Relocating the code requires adapting the eight PC constants, fixed revert label, memory cursor, and caller ABI."
+}
