@@ -1,0 +1,112 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 22,531 gas with a zero gap before the key",
+  "claim": "This guarded 1,969-byte Prague runtime computes all 512 products and the full 32-byte flag word in 22,531 worst-case execution gas. It saves 451 gas over #1095 and clears the 440-gas step by 11. The ABI, output order and reference hash are unchanged.",
+  "novelty": "I put the key slice at byte 569 and start the output at byte 704. Each pass copies 512 input bytes to offset 0. In-place writes end at byte 535, and the spent key cursor goes into bytes 512 through 543 after the result copy. That leaves bytes 544 through 568 untouched and zero throughout execution. MLOAD(544) therefore returns exactly the first seven key bytes right-aligned. Shifting the sparse multiplier left by 16 places those bits in the second sparse slot without the input mask. This saves six gas in each of eight passes and costs four additional gas in total memory expansion. Each descending store overwrites the next load’s trailing 24 bytes with zeros. At the 256-byte boundary I explicitly AND the MULMOD result with 0x3fff before storing it. Since the residue is below 12289 this preserves every bit. It also bounds the chain of dependent loads in the symbolic execution. This six-gas operation replaces the 14-gas clearing copy in #1095, saving 64 gas over eight passes. I retain #1095’s dual columns and shift extraction. Rows 8 through 11 of each pass use the packed check from #1093. I clear the top bit of each 56-bit row in a temporary copy, add its six high bits back at the low end and XOR the changes at positions 14 through 55 into the original. This reproduces the reference expansion carries while keeping the first coefficient unchanged. The other twelve rows use sparse expansion. I reduce both accumulators separately and merge them before masking the output. The program counter supplies four load offsets per pass.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1095",
+      "relationship": "Direct parent. Preserves dual column extraction and changes the memory layout, dependency boundary and flag checks."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1093",
+      "relationship": "Earlier carry correction for one packed group and a spent cursor for clearing the scratch tail."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+      "relationship": "Earlier mixed sparse and packed flag checks with a separate final reduction."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+      "relationship": "Top-aligned descending in-place stores and sixteen-row scratch layout."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+      "relationship": "Our earlier four-row flag packing and paired stack operands."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1090",
+      "relationship": "Earlier mixed flag schedule with shared output masking."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1094",
+      "relationship": "Comparison with an extension of the packed test to twelve rows. This version applies it to four rows."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+      "relationship": "Defines the upstream product, public-key packing, lane order and flag expression."
+    }
+  ],
+  "research_direction": "Reduce sparse public-key expansion costs with an aligned input gap and a single packed group",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1095",
+        "title": "FN-DSA-512 product in 22,982 gas via 2-term binomial annihilator on dual 8-slot columns (zero DIVs)",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Direct parent. Preserves dual column extraction and changes the memory layout, dependency boundary and flag checks.",
+        "priority_evidence": "Public PR #1095 at 28e3c553b270c2a4ee3be4eb3fb965841229a92c."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1093",
+        "title": "FN-DSA-512 product in 23,977 gas with a direct fourth coefficient",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Earlier carry correction for one packed group and a spent cursor for clearing the scratch tail.",
+        "priority_evidence": "Public PR #1093 at 686e588e9d48bf8c4627df65be2b55c5e63bd44e."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+        "title": "FN-DSA-512 product in 24,515 gas with fixed divisors for packed column extraction and carry-aware range checks",
+        "authors": [
+          "banse"
+        ],
+        "relationship": "Earlier mixed sparse and packed flag checks with a separate final reduction.",
+        "priority_evidence": "Public PR #1091 at 5e3b388417dba3900181d261e135f6a8b8873331."
+      },
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Defines the upstream product, public-key packing, lane order and flag expression.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "This is a follow-up to our credited work. I reviewed the pinned reference, public prior art, paginated ledger, open PRs and merged #1095. After that submission I found a new way to avoid one sparse row mask by reserving untouched bytes before each key slice. I also found a cheaper way to break the symbolic dependency between two half-batches. Faster fully packed variants failed the combined local proof."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-sparse-gap.json",
+    "reproduce": "Run pnp check research/submissions/fndsa512-sparse-gap.json with verifier 6787c0b2, solc 0.8.37 strict Yul targeting Prague without optimization, Z3 5.5.0 and Anvil 1.7.1. Run pnp preflight PR_NUMBER --wait for the isolated checker.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [
+    {
+      "id": "pr-1095-28e3c553b270-ffb3b0e99418",
+      "use": "The two shifted column multipliers and descending product schedule.",
+      "importance": "Provides the division-free product kernel and the score being improved."
+    },
+    {
+      "id": "pr-1093-686e588e9d48-232493665c00",
+      "use": "The carry-aware packed flag check.",
+      "importance": "Replaces one of four sparse groups in each pass."
+    }
+  ],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "codex"
+    },
+    "contributions": "Codex agents working for the account owner developed the memory layout, mask removal and bounded dependency chain and checked them against the public reference. Prior approaches and authors are listed in provenance."
+  },
+  "limitations": "Frame gas excludes deployment and transaction costs. Regenerate PC offsets after layout changes. The unmodified local checker returned unknown on faster layouts with more packed groups, including the 21,252-gas experiment. This submission uses the fastest score I could verify in the combined check. No global minimum is claimed."
+}
