@@ -1,0 +1,72 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "P-521 field multiplication in 648 gas with ordered stores and a parity check",
+  "claim": "The 373-byte Yul runtime for p521-field-mul-evm uses 648 Prague execution gas on its only successful path. That saves 389 gas against the 1,037-gas reference and 10 against the 658-gas record in #1076. For zero-value calls it preserves the reference success condition and all 160 returned bytes.",
+  "novelty": "Keep all ten input limbs in fixed stack slots. After column 3, SWAP2 exposes column 1 for masking. After column 4, SWAP5 exposes column 0 while leaving the higher columns in reverse output order. The two low outputs use the original carry equations, including a possible 106th bit in word 1. Each of the five writes uses MSIZE at offsets 0, 32, 64, 96 and 128. This saves two gas compared with the 651-gas schedule that stores words 2 through 4 first. The last gas comes from a fifth PC load. Load the eight 105-bit limbs, then the 101-bit limit and the two short limbs. Padded pushes align PC with 4, 36, 68, 100 and 132. Reuse the limit as the last output mask. Set f = [(a4 OR b4) > 2^101 - 1] and q = (CALLDATASIZE OR f) + 1. The code multiplies NOT(q - 1) by -K. Combine the product XOR CALLDATALOAD(0) with the eight wide limbs by OR and reject any set bit at or above 105. Let H = 2^224, B = 2^105, T = 0x99478cb0 and L = T + 2^32. Choose K so 325K = LH + E with B/2 <= E < B. On acceptance a0 < B, so the first word is SH plus a suffix below 2^73 for selector S. Therefore qK = m 2^256 + SH + d with 0 <= d < B. Multiply by 325 and reduce modulo H. For q <= 2^64 both qE and 325d are below H, so qE = 325d. Then qL = 325(m 2^32 + S). Since gcd(L,325) = 1 and 0 < q < 650, q = 325. The low bit of 324 is zero, forcing f = 0 and length 324. Also S = T. The converse follows from the same identity for 325K.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/p521-field-mul-evm/Reference.sol",
+      "relationship": "Pinned Solidity reference defining the arithmetic, success condition and exact output encoding."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1076",
+      "relationship": "Reused the stationary input limbs, deferred checks and MSIZE addressing. Extended MSIZE to all five stores, changed the load layout and combined short-limb errors with the length."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1082",
+      "relationship": "Comparison and regression case. The earlier revision of this PR explored summing column 1 first. This version uses the reference column order and preserves the final carry into word 1."
+    }
+  ],
+  "research_direction": "EVM stack scheduling, ordered memory writes and calldata validation for multi-limb field multiplication",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+        "title": "nconsigny/evm-pq-verifiers src/p521/yul/lib/P521Field.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Source of p521Multiply: limb layout, column formulas and carry chain, all kept.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1076",
+        "title": "p521-field-mul-evm: 658 exec_gas via limbs that never move and a limb check that consumes them",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Reused the stationary input limbs, deferred checks and MSIZE addressing. Extended MSIZE to all five stores, changed the load layout and combined short-limb errors with the length.",
+        "priority_evidence": "Public PR at head 9b95380bd652912fdc6926bc1fa75155bf9bc708."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1082",
+        "title": "p521-field-mul-evm: 644 gas (column 1 summed before column 0)",
+        "authors": [
+          "koder-cok"
+        ],
+        "relationship": "Comparison and regression case. The earlier revision of this PR explored summing column 1 first. This version uses the reference column order and preserves the final carry into word 1.",
+        "priority_evidence": "Public PR at head 7b4dd6c83af7280cdf31f6538b4eab6d11dfde8a."
+      }
+    ],
+    "discovery_basis": "Inspected the reference, public submissions and available bricks. The first preflight of this PR was inconclusive on a packed carry. A search over stack schedules led to ascending stores. Moving the short limbs behind a shared limit freed a fifth PC offset, and folding the error flag into the even length preserved the cost of validation."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/p521-packed-pair.json",
+    "reproduce": "Run pnp check research/submissions/p521-packed-pair.json with pnp.fun@6787c0b2, solc 0.8.37 strict assembly targeting Prague without optimization, Z3 and Anvil. Run pnp preflight PR_NUMBER --wait on the exact PR revision for the isolated result.",
+    "ratchet": "p521-field-mul-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "codex"
+    },
+    "contributions": "OpenAI Codex agents working for the account owner developed the ordered-store schedule, parity guard and five aligned loads, emitted the Yul and checked it by symbolic equivalence and concrete replay. Prior techniques are credited above."
+  },
+  "limitations": "The benchmark assumes zero call value. Use STATICCALL or enforce zero value separately. Absolute PC offsets require reassembly after edits. The metric excludes deployment, transaction and calldata charges. This is a local result until hosted verification. No global optimum is claimed."
+}
