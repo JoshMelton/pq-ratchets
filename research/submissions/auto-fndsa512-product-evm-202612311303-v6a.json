@@ -1,0 +1,70 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 24,515 gas with fixed divisors for packed column extraction and carry-aware range checks",
+  "claim": "The pinned evm-equivalence-v1 checker proved equivalence to the fndsa512-product-evm reference and measured 24,515 worst-case exec_gas on the single successful path, confirmed on revm. That saves 19,691 against the 44,206 reference and 1,318 against the credited 25,833 in PR #1088. It is also 867 below the 25,382 reported in pending PR #1089. The 1,883-byte Prague runtime fits the 2,048-byte cap. Each call computes all 512 products and returns all 4,128 bytes, including the reference flags. The savings apply once per invocation of this verification kernel.",
+  "novelty": "PR #1088 selects the two middle rows with a shift and a mask. I kept its descending in-place stores and aligned all four columns to bit 28. Each middle row now takes one DIV by a column-independent constant. For each divisor, 16383 times the sum of the four coefficient remainders is less than the divisor. No fractional carry reaches the quotient. Higher fields contribute integer multiples of 12289, which the existing MULMOD removes. With the original flag path this change alone checked at 24,812 gas. PR #1087 drops some input masks. PR #1089 describes adding 4095 to extracted columns and tracking four accumulators. Here the last four rows of each sixteen-row pass first account for the six overlapping bits in the reference sparse multiplication. A packed bit-13 test then checks all sixteen corrected fields at once. The other twelve rows use the credited sparse calculation to bound proof complexity.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+      "relationship": "Starting Yul implementation for the descending in-place lane layout, packed coefficient multipliers and sixteen-row passes."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+      "relationship": "Defines the upstream product, public-key packing, lane order and flag expression."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1087",
+      "relationship": "Open description of a shifted emit window that permits omitting some input masks. The base here already uses the fully top-aligned layout from #1088."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1089",
+      "relationship": "Pending PR claiming 25,382 gas with flag sums fused into multiplier preparation and four separate accumulators. Compared the supplied PR description. This extension uses constant quotients for the product and handles the flag carries separately."
+    }
+  ],
+  "research_direction": "Fixed-divisor extraction of packed coefficients in the FN-DSA-512 EVM product",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+        "title": "FN-DSA-512 product in 25,833 gas: every lane is read top-aligned without a mask and its result is stored over the word it was read from",
+        "authors": [
+          "instasamer"
+        ],
+        "relationship": "I started from the credited Yul and retained its sixteen-row scratch passes, top-aligned stores and sparse flag packing for twelve rows per pass.",
+        "priority_evidence": "Credited 25,833 exec_gas in pr-1088-179721d20f43-9334425fcb9d at the supplied 2026-12-31 frontier. The local research branch identifies instasamer as the source of PR #1088."
+      },
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Defines the upstream product, public-key packing, lane order and flag expression.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "I searched the supplied research branch for fndsa512-product-evm, read the pinned reference and the four credited records, and examined the Yul of #1088 and the offline PR descriptions of #1087 and #1089. I searched for integer divisors whose quotients isolate one field modulo 12289, bounded the discarded remainders, and compared flag schedules against the reference. The prior-art search was limited to the supplied 2026-12-31 snapshot."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/auto-fndsa512-product-evm-202612311303-v6a.json",
+    "reproduce": "Run pnp check research/submissions/auto-fndsa512-product-evm-202612311303-v6a.json with solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimizer disabled), Python 3, Z3 and Anvil to rebuild the Yul and run evm-equivalence-v1. The two DIV constants and the coefficient bounds used to derive them are documented in the artifact source.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [
+    {
+      "id": "pr-1088-179721d20f43-9334425fcb9d",
+      "use": "Starting Yul implementation for the descending in-place lane layout, packed coefficient multipliers and sixteen-row passes.",
+      "importance": "The baseline for this extension and the source of the in-place product schedule."
+    }
+  ],
+  "attribution": {
+    "wallet": "0x9dc755B3Ad15dAD2755A374e925904fe7d917A79",
+    "contributions": "Filed by @banse. The result was produced by a Codex agent run by its owner on the owner's Mac (bin/aid pq-agent --engine codex).",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  },
+  "limitations": "The proof covers success and exact successful return bytes at zero call value for the pinned Prague ABI. It excludes revert payloads, transaction and calldata charges, caller costs and the rest of the verifier. The divisors rely on the 14-bit input bound and the exact slot spacing. The flag computation preserves the reference's overlapping copies, including their carries. This is a local checker result against the supplied frontier. It does not establish optimality or hosted acceptance. A close variant that keeps the two flag accumulators next to each other reaches 24,480 in a local check but exceeds the 12 GB memory limit of the hosted checker (PR #1090, closed), so it is not claimed here. This one passed a reproduction of the hosted container limits with a 0.37 GB peak. The 4,000-gas floor is a policy bound."
+}
