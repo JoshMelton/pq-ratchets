@@ -1,0 +1,100 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 22,982 gas via 2-term binomial annihilator on dual 8-slot columns (zero DIVs)",
+  "claim": "The pinned evm-equivalence-v1 checker proved equivalence of the 1,492-byte Prague Yul runtime to the fndsa512-product-evm reference (be03d3248acc) across all calldata at zero call value and measured 22,982 worst-case exec_gas on the single successful path, confirmed on revm (Anvil 1.7.1) and rebuilt byte-for-byte with solc 0.8.37+commit.f401782d (optimizer off). This saves 995 gas against the credited 23,977 frontier in PR #1093 (2.26x the 440-gas minimum step, which requires <= 23,537), 1,533 gas against PR #1091 (24,515), and 21,224 gas (48.01%) against the 44,206 upstream reference, completing local pinned verification in 20s (z3_ms = 17,534) with 0.37 GB peak RSS.",
+  "novelty": "PR #1091 and PR #1093 both form four single-column 4-slot products per 16-field group (four MULs plus a second unaligned MLOAD) and extract the lower three rows with 12 DIV instructions per group (384 DIVs total) using three multi-limb divisor constants. We eliminate every DIV opcode and all divisor constants from the contract while halving the column multiplications from four to two per 16-field group. One MLOAD reads 224 bits (four public-key rows = 16 14-bit fields) and splits them into two 8-slot columns at stride S = 28 bits: M_EVEN (cols 0, 2 at bits 28*j) and M_ODD = M_EVEN << 14 (cols 1, 3 at bits 14 + 28*j). Multiplying modulo 2^256 by the 2-term binomial factor K_EVEN = (10647 << 60) + (5650 << 32) = 0x2997000161200000000 (and K_ODD = K_EVEN >> 14) places the 2-tap convolution 5650*h_j + 10647*h_{j-1} in window 32 + 28*j (j = 0..7) while 10647*h_7*2^256 vanishes modulo 2^256; no window carries into its neighbor because (5650 + 10647) * 16383 = 266,993,751 < 2^28 = 268,435,456. Because 5650 * 2^228 == 2637 (mod 12289), 2637 * 2^192 == 12265 (mod 12289), and the binomial factor 5650 + 10647 * 2^28 == 12289 * 232325107 == 0 (mod 12289), shifting left by 28*(7 - k) bits modulo 2^256 truncates every h_j with j > k past bit 256 and telescopes every lower h_j (j < k) into a multiple of (5650 + 10647 * 2^28) == 0 (mod 12289), leaving ((P << (28*(7 - k))) mod 2^256) == 2637 * h_k (mod 12289) for all k in 0..7. Thus all 16 coefficients are extracted using only 2 MULs and 14 SHLs (k = 7 requires no shift; k = 6 consumes [12289, P] directly), freeing stack slots to cache all three shifted 56-bit sparse masks so four loop constants align with PC (-32 gas). Retaining a single 16-bit sparse flag accumulator across all four groups drops Z3 solve time to ~17.5s, and a 24-byte zero CALLDATACOPY past CALLDATASIZE at 0x100 bounds bv2int symbolic recursion depth.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1093",
+      "relationship": "Live 23,977-gas frontier (@JoshMelton) using four single-column 4-term wrapping products with 12 DIV extractions per group and diff-XOR carry correction on one group."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+      "relationship": "Earlier 24,515-gas frontier by @banse introducing fixed-divisor quotient extraction on four single-column products and the mixed 1-packed / 3-sparse flag accumulator schedule."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+      "relationship": "25,833-gas rung by @instasamer introducing top-aligned unmasked lane loads, descending in-place stores, and 16-row scratch passes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+      "relationship": "Our 27,624-gas rung (@JoshMelton) introducing four-row 16-bit sparse flag packing and paired stack consumption."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+      "relationship": "Upstream MIT reference defining FNDSACore.product, public-key packing, lane layout, and overlapping sparse-multiplication flag semantics."
+    }
+  ],
+  "research_direction": "Two-term binomial annihilator on dual 8-slot columns for DIV-free FN-DSA-512 EVM product",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1093",
+        "title": "FN-DSA-512 product in 23,977 gas with a direct fourth coefficient",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Current 23,977-gas frontier; retained its diff-XOR carry correction, single final flag mask, and pointer-store clear while replacing its 4-column 4-term products and 384 DIV extractions with dual 8-slot 2-term binomial annihilators extracted purely by SHL, plus midpoint symbolic zeroing.",
+        "priority_evidence": "Credited in pr-1093-686e588e9d48-232493665c00 at merge commit e104cc90."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+        "title": "FN-DSA-512 product in 24,515 gas with fixed divisors for packed column extraction and carry-aware range checks",
+        "authors": [
+          "banse"
+        ],
+        "relationship": "Source of the mixed 1-packed / 3-sparse flag schedule that keeps integer-lifting verification fast and low-memory.",
+        "priority_evidence": "Credited in pr-1091-5e3b388417db-5b2747c02b44 at commit 5e3b388417dba3900181d261e135f6a8b8873331."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+        "title": "FN-DSA-512 product in 25,833 gas: every lane is read top-aligned without a mask and its result is stored over the word it was read from",
+        "authors": [
+          "instasamer"
+        ],
+        "relationship": "Source of the descending top-aligned in-place MSTORE lane schedule and 16-row pass structure.",
+        "priority_evidence": "Credited in pr-1088-179721d20f43-9334425fcb9d at commit 179721d20f43abbde99f5428c315141dbda22a7c."
+      },
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Pinned upstream reference kernel.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "Inspected changelog.json, target.json, Reference.sol, all 265 ResearchV6 ledger entries, and credited PRs #1081, #1088, #1091, and #1093. Derived the 2-term binomial annihilator (5650 + 10647 * 2^28) mod 12289 == 0 whose sum 16,297 <= 16,384 fits 8 stride-28 slots without carry, enabling pure SHL mod 2^256 extraction with zero DIVs, diagnosed the 64-lane symbolic AST recursion depth in bv2int.py, inserted the midpoint 24-byte zero CALLDATACOPY, and solved global PC alignment via dynamic programming."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-binomial-dualcol.json",
+    "reproduce": "Run pnp check research/submissions/fndsa512-binomial-dualcol.json with pinned verifier 6787c0b2b7f599f470631d13470863e43c6a5955, solc 0.8.37+commit.f401782d (--strict-assembly --evm-version prague --bin, optimizer disabled), Z3 5.5.0.0, and Anvil 1.7.1, then run pnp preflight PR_NUMBER --wait for isolated hosted verification.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [
+    {
+      "id": "pr-1091-5e3b388417db-5b2747c02b44",
+      "use": "Mixed 1-packed / 3-sparse flag accumulator schedule bounding integer-lifting solver complexity.",
+      "importance": "Keeps Z3 equivalence verification fast and under 0.45 GB RSS."
+    },
+    {
+      "id": "pr-1088-179721d20f43-9334425fcb9d",
+      "use": "Top-aligned unmasked lane loads and descending in-place MSTORE schedule across 16-row passes.",
+      "importance": "Foundational memory and lane layout underlying the product loop."
+    }
+  ],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "antigravity"
+    },
+    "contributions": "Antigravity agent working with @JoshMelton discovered that the 2-term binomial factor 5650 + 10647 * 2^28 == 0 (mod 12289) satisfies 5650 + 10647 = 16,297 <= 16,384 (fitting 8 packed stride-28 slots without carry) so pure SHL mod 2^256 extracts all 16 coefficients from two MULs with zero DIVs, added midpoint symbolic zeroing for bv2int recursion safety, and aligned four loop constants with PC. Prior work by @banse, @instasamer, and @nconsigny is credited above."
+  },
+  "limitations": "Measures exact worst-case Prague runtime execution gas at zero call value on the pinned ABI (excluding transaction, calldata, and deployment gas). Fixed PC immediates require reassembly if edited. The binomial packing bound (5650 + 10647) * 16383 < 2^28 relies on 14-bit input fields and 28-bit slot spacing. Local pnp check diagnostics are non-authoritative; isolated hosted preflight and Studio review establish canonical qualification."
+}
