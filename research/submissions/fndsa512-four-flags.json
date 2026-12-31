@@ -1,0 +1,67 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 27,624 gas with four-row flag packing and paired stack operands",
+  "claim": "The pinned local evm-equivalence-v1 diagnostic for fndsa512-product-evm reports 27,624 worst-case gas on successful paths, down 981 from PR #1075 at 28,605 and 16,582 from the 44,206 reference. The 2,012-byte runtime fits the 2,048-byte cap. The same path handles every public-key word, including flagged rows. It preserves the success flag and all 4,128 output bytes.",
+  "novelty": "Keep the sparse multiplication of each 56-bit row intact because the overlapping copies can carry. Move the four rows to bit offsets 0, 16, 32 and 48 before that multiplication. Mask the resulting 14-bit fields at those same offsets within each 64-bit lane. Now a single packed addition of 4095 to each field serves four rows. The largest sum is 20,478, so no addition can carry into the next 16-bit slot. Take the bitwise OR across groups, then fold right by 32 and 16 and select bit 14 in each lane. Place the modulus below each packed multiplier on the stack so its last MULMOD can consume both. Store low lanes first in descending address order with output starting 24 bytes above the input scratch base. Each 32-byte store can then cover only the lane just read and higher addresses that are no longer needed for input.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/fndsa512-product-evm/Reference.sol",
+      "relationship": "Pinned ABI, product, flag arithmetic and return layout."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1062",
+      "relationship": "Sixteen-row passes, one store per lane and one copy per pass."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1075",
+      "relationship": "Direct basis for the scaled four-row multipliers, masks and product scheduling. The author reports an undecided four-row flag experiment. Here the per-row sparse multiplication is retained, and the field additions are shared."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1077",
+      "relationship": "Closed conditional recomputation attempt. Its author reported 69,179 gas on the slowest path and an inconclusive hosted check. This version has no input-dependent redo."
+    }
+  ],
+  "research_direction": "Branch-free validation and stack scheduling for packed FN-DSA products on the EVM",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Source of product: packing, lane order and flag expression, kept.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1075",
+        "title": "fndsa512-product-evm: 28,605 exec_gas, the inverse of n is a power of two so the field shifts disappear",
+        "authors": [
+          "brilliantnodes"
+        ],
+        "relationship": "Adapted the MIT Yul product layout and in-place power-of-two scaling. Reworked validation, scratch storage and scheduling.",
+        "priority_evidence": "Merged prior rung, 28,605 gas."
+      }
+    ],
+    "discovery_basis": "Checked the live frontier, target source, credited artifacts, indexed bricks, open PRs and FN-DSA submission history. PR #1075 mentions packing flags without providing a checker-passing implementation. The novelty claim is relative to the credited implementation only."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-four-flags.json",
+    "reproduce": "Run pnp check research/submissions/fndsa512-four-flags.json with the pinned toolchain (verifier 6787c0b2, solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, optimizer disabled, Z3 and Anvil). This checks the byte-for-byte rebuild and runs the local diagnostic. Run pnp preflight PR_NUMBER --wait for the isolated hosted check.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "codex"
+    },
+    "contributions": "OpenAI Codex agents working for the account owner designed and generated the packed flag calculation, overlapping scratch layout and operand schedule. They tested the bytecode against the reference and prepared this record. Product scaling and the earlier store strategy are credited above."
+  },
+  "limitations": "Only the pinned FNDSACore.product ABI under Prague is covered. The metric is callee execution gas for successful paths. It excludes transaction costs and the surrounding verifier. The Yul source uses annotated verbatim blocks. Scratch reuse depends on descending store order and 64-bit lanes. The 4,000 gas hard bound is a policy floor. No optimality or hosted verification is claimed."
+}
