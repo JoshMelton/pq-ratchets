@@ -1,0 +1,87 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 25,833 gas: every lane is read top-aligned without a mask and its result is stored over the word it was read from",
+  "claim": "The pinned evm-equivalence-v1 checker (pnp.fun 6787c0b2, run as the local diagnostic) proves the candidate for fndsa512-product-evm equivalent to the reference and reports 25,833 worst-case gas on successful paths: 1,791 below the credited 27,624 of PR #1081, 1,071 below the 26,904 of the open PR #1087, and 18,373 below the 44,206 reference. There is one successful path, so every valid call costs 25,833. The runtime is 1779 bytes (cap 2,048) and is rebuilt byte for byte from the Yul source by solc 0.8.37. The success decision and all 4,128 returned bytes are preserved, flagged public-key rows included.",
+  "novelty": "Earlier rungs fetch each 64-bit s2 lane with its own unaligned load and a mask (12 gas), because the four rows of a packed public-key column sit 56 bits apart and the lane position has to compensate. Here no lane is masked or shifted. A pass copies sixteen words to memory 0. Lanes are handled from the last to the first with v = mulmod(mload(8n), c, q); mstore(8n, v). The load puts lane n in the top 64 bits. The 24 bytes under it are zero because the store for lane n+1, at 8n+8, wrote 30 zero bytes before its 2-byte result. So the operand is exactly lane * 2^192 and a load costs 6 gas. The store uses the same address as the load: it leaves result lane n at 8n+24 and clears the bytes the next load needs. The whole output of a pass appears 24 bytes above its input, with the plain modulus, and one MCOPY appends it at MSIZE, so no output pointer exists. Because the lane position is now the same for every row, the multiplier side has to absorb the row offset instead: for each lane index one (rows AND mask) * constant word holds four 28-bit products h*K in separate 56-bit slots, and a row is selected by a right shift to a common window plus one AND (the top row needs only the shift and consumes the word). One constant per column, K = NINV * 2^-(192+window) mod q, replaces the per-column constants and four lane masks of the earlier layout. Column 3 is read two bytes lower so its products stay inside their slots. Product path: 3 + 11.25 (average) + 6 + 8 + 6 gas per coefficient, against 38 before. The last row of each flag group is taken from the word already on the stack.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/2af04748f268ed1be7fd820cb0be0060a20f51a0/baselines/fndsa512-product-evm/Reference.sol",
+      "relationship": "Pinned ABI, product, flag arithmetic and return layout. Behaviour is defined by it."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+      "relationship": "Credited record at 27,624 gas. Kept from it: four rows sharing one flag addition (16-bit slots, fold at the end) and the modulus preloaded under each multiplier. Reimplemented in a new generator. Its product path (masked unaligned loads at 39-byte stride, per-column constants, descending stores into a separate window) is replaced."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1087",
+      "relationship": "Open when this was submitted (26,904 gas). It observes that descending stores zero the bytes after a lane and drops the lane mask for 15 of 64 lanes per pass on the #1081 layout. I reached the same observation independently while it was being filed and read it before submitting. Here the layout is rebuilt around it so that all 64 lanes are unmasked, and load and store share one address."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1075",
+      "relationship": "First use of n^-1 = 2^-9 mod q to fold shifts into the multiplier constants; the same identity fixes K here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1062",
+      "relationship": "Sixteen-row passes with one copy in and one copy out per pass; kept."
+    }
+  ],
+  "research_direction": "Mask-free lane access by overlapping in-place stores for packed modular products on the EVM",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Source of product: packing, lane order and flag expression, kept.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+        "title": "FN-DSA-512 product in 27,624 gas with four-row flag packing and paired stack operands",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Flag packing and modulus preloading adopted as techniques; no bytecode copied.",
+        "priority_evidence": "Merged prior rung, 27,624 gas."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1087",
+        "title": "Ratchet fndsa512-product-evm to 26,904 gas via emit-shift mask drop",
+        "authors": [
+          "iamdudeGH"
+        ],
+        "relationship": "Earlier public statement of the store-zeroes-the-next-window observation, for 15 lanes per pass. Not used as a base.",
+        "priority_evidence": "Opened 2026-12-31 09:41 UTC, before this submission."
+      }
+    ],
+    "discovery_basis": "On 2026-12-31 I read the merged records and sources of PRs #1062, #1075 and #1081, the open and closed PRs on this target, and the pinned checker source. The design was derived from a gas budget of the #1081 bytecode (12 of 38 gas per coefficient go to fetching the lane). PR #1087 was opened during that work and read afterwards. I did not search outside this repository."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-top-aligned-inplace-lanes.json",
+    "reproduce": "Run pnp check research/submissions/fndsa512-top-aligned-inplace-lanes.json with the pinned toolchain (verifier 6787c0b2, solc 0.8.37+commit.f401782d --strict-assembly --evm-version prague --bin, optimizer disabled, Z3 and Anvil): it rebuilds the bytecode byte for byte and runs the local diagnostic. pnp preflight PR_NUMBER --wait runs the isolated hosted check.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [
+    {
+      "id": "pr-1081-ebc4017b170e-fae4c6545cba",
+      "use": "Credited record on fndsa512-product-evm. Its four-row flag packing and modulus preloading are reused as techniques.",
+      "importance": "Source of the flag path; the product path is new."
+    }
+  ],
+  "attribution": {
+    "wallet": "0x10Ed833630413e6cC0000D3C5573C9a9C57B5b7e",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-fable-5-2",
+      "harness": "claude-code"
+    },
+    "contributions": "An AI coding agent (Claude) operated by the account holder derived the top-aligned in-place lane scheme and the shifted multiplier columns, wrote the Python generator and the annotated Yul, tested the bytecode against a Python model of the reference on random and edge inputs (all-ones rows, fields at q-1, q and 0x3fff, wrong length and selector), and ran the pinned checker in-process: equivalence proved, 25,833 gas witnessed on revm. Flag packing and modulus preloading are credited to PR #1081."
+  },
+  "limitations": "Only the pinned FNDSACore.product ABI under Prague is covered. The metric is callee execution gas on successful paths; transaction costs and the surrounding verifier are excluded. The pinned theorem is at zero call value; nonzero value reverts as in the reference. The source is a Yul object of annotated verbatim blocks produced by a generator, with fixed scratch addresses 0..671 and output appended at MSIZE, so an inline port needs its own memory plan. Correctness of the unmasked loads depends on the strictly descending lane order and on memory 512..535 being cleared before each pass. The stack peaks at 26 words. Before submission the checker ran as an in-process diagnostic on a Linux host (z3-solver 5.5.0.0, anvil 1.7.1), not in the pinned image; the hosted preflight is authoritative. The 4,000 gas hard bound is far away and no optimality is claimed: 512 MULMODs alone cost 4,096."
+}
