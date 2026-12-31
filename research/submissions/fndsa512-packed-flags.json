@@ -1,0 +1,97 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "algorithm",
+  "title": "FN-DSA-512 product in 23,977 gas with a direct fourth coefficient",
+  "claim": "This guarded 2,031-byte Prague runtime computes all 512 products and the complete 32-byte flag word in 23,977 worst-case execution gas. That saves 538 gas against #1091 at 24,515 and 20,229 against the 44,206 reference. The 440-gas step requires at most 24,075.",
+  "novelty": "I replaced the mask, two quotients and shift in #1091 with three quotients and one direct MULMOD input. Each of the 128 columns saves four gas. For the four 14-bit coefficients h_i from low to high, set B = 2^56, q = 12289 and H_i = (L B^i) mod 2^256. L is the first column multiplier in the source. The column offsets are 0, 14, 28 and 26 bits, using a load two bytes earlier for the last. L is divisible by 2^28. The truncated EVM product P equals the integer sum of H_i h_i because 16383 times the sum of H_i is below 2^256. The H_i residues modulo q are 0, 0, 0 and 2637. For each of the three divisors T_j in stack order, 16383 times the sum of (H_i mod T_j) is less than T_j. Thus floor(P/T_j) is the sum of h_i floor(H_i/T_j). The quotients of the weights have residue 2637 for i = j and zero otherwise. All four projections give the required factor since 2637 times 2^192 is 12265 modulo q. I kept the mixed check in #1091. For rows 12 through 15, let Y hold four 56-bit rows, A clear their top bits and t hold their top six bits shifted down in each row. XOR Y with ((A + t) XOR A) masked to bits 14 through 55 per row. This applies the carry correction while keeping the low fields intact. Bit 13 of h AND ((h AND 8191) + 4095) tests each corrected field h against 12289. The first twelve rows use sparse products. I write the old cursor at byte 512 after the copy. It fits in two bytes so it clears bytes 512 through 535 and leaves the key at 548 intact. PC at byte 488 supplies the first overlapping load offset. These two changes and the shorter correction save the remaining 26 gas.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+      "relationship": "Starting point for the mixed checks and packed column products. This changes the multiplier, all three projections, the carry correction and the cursor update."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+      "relationship": "Top-aligned descending in-place stores and sixteen-row scratch layout."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+      "relationship": "Our earlier four-row flag packing and paired stack operands."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1090",
+      "relationship": "Earlier mixed flag schedule with shared output masking."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1092",
+      "relationship": "Compared the proposed deletion of flag instructions. This runtime retains validation for each row."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1094",
+      "relationship": "Comparison with an extension of the packed test to twelve rows. This version applies it to four rows."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+      "relationship": "Defines the upstream product, public-key packing, lane order and flag expression."
+    }
+  ],
+  "research_direction": "Extract four public-key coefficients with one wrapping multiplication and three exact quotients",
+  "provenance": {
+    "mode": "extension",
+    "sources": [
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1091",
+        "title": "FN-DSA-512 product in 24,515 gas with fixed divisors for packed column extraction and carry-aware range checks",
+        "authors": [
+          "banse"
+        ],
+        "relationship": "Starting point for the mixed checks and packed column products. This changes the multiplier, all three projections, the carry correction and the cursor update.",
+        "priority_evidence": "Public PR #1091 at 5e3b388417dba3900181d261e135f6a8b8873331."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1088",
+        "title": "fndsa512-product-evm: 25,833 exec_gas with top-aligned unmasked lanes stored in place",
+        "authors": [
+          "instasamer"
+        ],
+        "relationship": "Top-aligned descending in-place stores and sixteen-row scratch layout.",
+        "priority_evidence": "Public PR #1088 at 179721d20f43abbde99f5428c315141dbda22a7c."
+      },
+      {
+        "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1081",
+        "title": "FN-DSA-512 product in 27,624 gas with four-row flag packing and paired stack operands",
+        "authors": [
+          "JoshMelton"
+        ],
+        "relationship": "Our earlier four-row flag packing and paired stack operands.",
+        "priority_evidence": "Public PR #1081 at ebc4017b170e8ef8e318d67489e70d8ae328c319."
+      },
+      {
+        "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/fndsa/yul/lib/FNDSACore.yul",
+        "title": "nconsigny/evm-pq-verifiers src/fndsa/yul/lib/FNDSACore.yul (MIT)",
+        "authors": [
+          "nconsigny"
+        ],
+        "relationship": "Defines the upstream product, public-key packing, lane order and flag expression.",
+        "priority_evidence": "Pinned in target.json at upstream commit 1329b29e."
+      }
+    ],
+    "discovery_basis": "I reviewed the pinned reference, paginated ledger, public track catalog and open PRs. I reproduced #1091, compared the recent flag variants and checked a new multiplier and three divisors with exact integer inequalities. This search covers the available public snapshots."
+  },
+  "evidence": {
+    "kind": "ratchet",
+    "artifact_path": "research/artifacts/fndsa512-packed-flags.json",
+    "reproduce": "Run pnp check research/submissions/fndsa512-packed-flags.json with the pinned verifier at 6787c0b2, solc 0.8.37 strict Yul for Prague without optimization, Z3 5.5.0 and Anvil 1.7.1. Run pnp preflight 1093 --wait on this revision for the isolated result.",
+    "ratchet": "fndsa512-product-evm"
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "harness": "codex"
+    },
+    "contributions": "Codex agents working for the account owner developed the column projections and their integer certificate, the masked XOR correction and the cursor and PC layout. They also tested product and flag equivalence separately and together."
+  },
+  "limitations": "Gas excludes deployment and transaction overhead. Reassemble after any layout edit because the first load uses PC. This revision replaces the earlier all-packed implementation that failed hosted preflight. The local checker passed on this revision. Qualification requires the hosted checker on this exact head."
+}
