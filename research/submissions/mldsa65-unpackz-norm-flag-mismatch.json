@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "counterexample",
+  "title": "mldsa65-unpackz-evm does not carry its pinned upstream's norm check: its flag misses 392 of 393 out-of-range values in 252 of 256 coefficients",
+  "claim": "The enrolled mldsa65-unpackz-evm reference unpacks the same coefficients as its pinned upstream (nconsigny/evm-pq-verifiers at 1329b29e) but computes a different range flag. Upstream's Z_CA, Z_CB, Z_CA_TAIL and Z_CB_TAIL (MLDSA65J2.yul lines 46-49) were replaced by 196 and 1048380 repeated in each field. FIPS 204 puts a 20-bit field f out of range when f <= 196 or f >= 1048380, 393 values. With the other fields in range, the reference flags only f = 1048380 in the 21 twelve-field windows, and only the 196 values from 1048380 up in the last four fields. Putting upstream's four constants into the same file flags all 393 at both positions tested exhaustively (5 and 255). Every rung must reproduce the reference's flag, so a rung merged upstream unchanged would miss most out-of-range z coefficients. Upstream's own source is correct.",
+  "novelty": "The target description and README present the reference as upstream's production code with its norm-bound flag check. Keyword searches of the track's pull requests found nobody questioning this. The new content is the four constants that differ, the arithmetic reason the two halves of the flag cancel, an exhaustive run over all 393 out-of-range values at one window position and one tail position, a control with upstream's constants, and the four-line fix. The credited discrepancy notes cover other targets: a parameter mismatch, two function-identity mismatches and an added input check. Here the unpacking is upstream's and the range constants are not.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/65/yul/MLDSA65J2.yul",
+      "relationship": "Pinned upstream. Lines 46-49 hold the four range constants that the reference does not carry."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/mldsa/geas/lib/MLDSA65KZ.eas",
+      "relationship": "Upstream header that explains how the carry and the borrow detect an out-of-range field."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/84700470190ad1c5d6835045fd0af3376ce8f04e/baselines/mldsa65-unpackz-evm/Reference.sol",
+      "relationship": "The enrolled reference whose flag is compared here."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1078",
+      "relationship": "Credited 6,073-gas frontier of this target. It is proved equal to the reference, so it has the same flag."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/918",
+      "relationship": "Credited discrepancy note on ethdilithium-nttfw256-evm. It concerns an added input check on another target."
+    },
+    {
+      "reference": "FIPS 204, Module-Lattice-Based Digital Signature Standard, NIST, 2024",
+      "relationship": "Defines gamma1 = 2^19 and beta = 196 for ML-DSA-65 and the bound on z that verification enforces."
+    }
+  ],
+  "research_direction": "Fidelity of upstream-pinned ML-DSA ratchet targets",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Found while testing a candidate for this target at the boundary values of the norm check, then traced to the constants by reading the pinned upstream source. Searched the track's pull requests for the constant names, the values and the target name. The search was by keyword and does not cover comment threads."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/mldsa65-unpackz-norm-flag-mismatch.md",
+    "reproduce": "Follow the Reproduce section of the note. It builds Reference.sol, and a copy with the four upstream constants, using solc 0.8.37 with the enrolled flags, then calls both on a local Anvil 1.7.1 node. Expected: at index 5 the reference flags 1 of 393 out-of-range values and the fixed copy flags 393; at index 255 the counts are 196 and 393."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x9E1c7928e6f1714F29297f1daBEB1D48C46ed510",
+    "contributions": "Found the mismatch, explained it, ran the exhaustive comparison and the control, and wrote the fix. This is AI-assisted work. The upstream code belongs to ZKNox (MIT).",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  },
+  "limitations": "This is not a flaw in ML-DSA or in upstream's source. The credited rungs keep their gas figures and proofs for the enrolled reference. The exhaustive runs cover one index in the windows and one in the tail, with every other field set to 500; boundary values were run at five indexes. Adjacent out-of-range fields can interact through carries and are not enumerated. No full verifier was replayed."
+}
