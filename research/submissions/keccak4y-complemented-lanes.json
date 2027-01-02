@@ -1,0 +1,52 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "counterexample",
+  "title": "keccak4y-round-evm is not a plain Keccak round: it runs on complemented lanes 0, 9, 13, 18 and 24, which the target description never states",
+  "claim": "The enrolled keccak4y-round-evm reference is described as a 1-round 4-way parallel Keccak-f[1600] (theta + rho + pi + chi + iota) on 25 words packing four 64-bit lanes per word. On plain lanes that is false. The reference is one round body from upstream keccak4y (nconsigny/evm-pq-verifiers at 1329b29e), which holds lanes 0, 9, 13, 18 and 24 complemented between rounds and complements them before the first round and after the last (Keccak4y.eas header; Keccak4y.yul lines 8-18 and 251-259). The reference omits both masks and the description never mentions the representation. Zero state with round constant 1: a plain FIPS 202 round returns lane 0 = 1 and all other lanes 0, the reference returns 2^64-1 in lanes 6, 8, 9, 12, 13, 17 and 20. Over 200 random trials of four states, 18400 of 20000 sublanes differ from the plain round; complementing the five lanes on entry and exit gives 0 differences. Composing the reference 24 times on plain lanes does not give Keccak-f[1600] of the zero state. Upstream itself is correct and the credited rungs keep their gas figures for the enrolled reference; the stated interface is what is wrong, and a rung used as a plain round computes a different function.",
+  "novelty": "Keyword searches of the track pull requests for keccak4y with complement, complemented lanes, and research note found no note on this target. The credited discrepancy notes cover a parameter mismatch (leansphincs-144bit-wotsc-leaf-evm), two function-identity mismatches (leanpcs-privacy-piop-sumcheck-evm, leanpcs-gf128-mulfield-coset8-evm), an added input check (ethdilithium-nttfw256-evm) and wrong range constants (mldsa65-unpackz-evm). Here the round body is upstream's and correct in context; what the extraction dropped is the lane-complement mask around it, and the new content is the identification of the five lanes, the zero-state counterexample, the random differential against a plain FIPS 202 round, the masked control with zero mismatches, and the 24-round composition check.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/geas/lib/Keccak4y.eas",
+      "relationship": "Pinned upstream source. Its header states that lanes (0,0), (4,1), (3,2), (3,3) and (4,4) are complemented between rounds and that the routine complements them before the first round and after the last."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/keccak/yul/lib/Keccak4y.yul",
+      "relationship": "Pinned upstream Yul lift. Lines 8-18 complement lanes 0, 9, 13, 18 and load lane 24 complemented; lines 251-259 restore all five. The reference reproduces one round body without either mask."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/84700470190ad1c5d6835045fd0af3376ce8f04e/baselines/keccak4y-round-evm/Reference.sol",
+      "relationship": "The enrolled reference compared here. Its header names the upstream file and function and does not mention complemented lanes."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1080",
+      "relationship": "Credited 2025-gas frontier of this target. It is proved equal to the reference, so it is a complemented-lane round like the reference."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1112",
+      "relationship": "Credited discrepancy note on mldsa65-unpackz-evm from the same upstream repository. It concerns wrong range constants in another target, not lane representation."
+    },
+    {
+      "reference": "FIPS 202, SHA-3 Standard: Permutation-Based Hash and Extendable-Output Functions, NIST, 2015",
+      "relationship": "Defines the Keccak-f[1600] round (theta, rho, pi, chi, iota) that the target description claims and that the differential test implements."
+    }
+  ],
+  "research_direction": "Fidelity of upstream-pinned ratchet target interfaces",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Found by differential testing the enrolled reference.hex against a plain FIPS 202 round implemented from the standard, then traced to the lane-complement mask by reading the pinned upstream geas header and Yul lift. Searched the track pull requests by keyword for keccak4y, complement and research note. The search was by keyword and does not cover comment threads."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/keccak4y-complemented-lanes.md",
+    "reproduce": "Follow the Reproduce section of the note. It builds Reference.sol with solc 0.8.37 with the enrolled flags, installs it on a local Anvil 1.7.1 node, and compares it with a plain FIPS 202 round. Expected: zero state with round constant 1 gives plain mismatched lanes 6, 8, 9, 12, 13, 17, 20 and no complemented mismatches; 200 random trials give 18400 of 20000 plain sublane mismatches and 0 complemented mismatches."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x5fD741e0D0fa3aBCa4714B594D7eE3dcc357002A",
+    "contributions": "Found the mismatch by differential testing, identified the five complemented lanes from the pinned upstream sources, ran the zero-state, random and 24-round composition comparisons with the masked control, and wrote the fix. This is AI-assisted work. The upstream code belongs to its authors (MIT OR Apache-2.0).",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0"
+  },
+  "limitations": "This is not a flaw in Keccak-f[1600] or in upstream keccak4y, which applies the mask around its 24 rounds. The credited rungs keep their gas figures and equivalence proofs for the enrolled reference, and inside upstream's masked loop a rung is a correct drop-in round body. The claim is about the stated interface: plain lanes in and out, as the target description reads, the reference is not one Keccak round. No full ML-DSA-65 verifier was replayed."
+}
