@@ -1,0 +1,64 @@
+{
+  "schema_version": 3,
+  "problem": "pq-ratchets",
+  "kind": "counterexample",
+  "title": "p521-field-mul-evm rejects its own products: it reverts on limb 1 above 2^105 - 1, which its pinned upstream accepts and produces",
+  "claim": "The enrolled p521-field-mul-evm reference reverts when limb 1 of either operand is above 2^105 - 1 (Reference.sol lines 22-23). Its pinned upstream, p521Multiply in nconsigny/evm-pq-verifiers at 1329b29e, takes carried operands: limbs below 2^105 except limb 1 below 2^105 + 2^51 and limb 4 below 2^101 (P521Field.eas lines 20-27, 38 and 4042; units/test_p521_field.py line 16 CARRIED = [M, M + 2**51, M, M, M4], whose first Multiply case is CARRIED times itself). The reference runs the same arithmetic, whose last step adds limb 0's carry to limb 1 without a mask, so its own outputs can have limb 1 at 2^105 or above. For z = [2^105 - 1, 1, 2, 2, 2^101 - 1] (every limb within its mask), mulP521(z, z) returns [0x40, 2^105, 0x1ffffffffffffffffffffffffc3, 0x17, 0xc], whose value is z^2 mod p, and then mulP521(z, z^2) and mulP521(z^2, z) revert. The PR 1083 frontier (648 gas) gives the same output and the same two reverts. Upstream's assembled units/P521Field.hex Multiply returns the same limbs for z * z and carried limbs of z^3 mod p for z * z^2; it also multiplies CARRIED by itself correctly, which the reference rejects. The value x of z is the x-coordinate of a point (x, y) of P-521. Running upstream's src/p521/geas/P521.hex on Qx = x, Qy = y, r = s = 1, digest 0, a debug trace shows its on-curve test (P521.eas lines 631-637) calling Multiply on y * y, z * z and then z * z^2 with the reference's z^2 limb for limb, after which the program reaches its MODEXP STATICCALL; with Qy + 1 it rejects before any STATICCALL. Control: for zc = [2^105 - 1, 1, 2, 1, 2^101 - 1], whose square has limb 1 below 2^105, the reference computes zc^3 through the same two calls and matches upstream limb for limb. On these operands upstream's results are correct; the enrolled interface is narrower than upstream's documented operand domain and rejects its own output z^2.",
+  "novelty": "Keyword searches of the track's pull requests for p521, carried, limb 1, 2^105 and research note found gas rungs on this target (PRs 1058-1111) and no note. The credited discrepancy notes cover a parameter mismatch (leansphincs-144bit-wotsc-leaf-evm), two function-identity mismatches (leanpcs-privacy-piop-sumcheck-evm, leanpcs-gf128-mulfield-coset8-evm), an added input check that rejects a value upstream passes (ethdilithium-nttfw256-evm, PR 918), wrong range constants (mldsa65-unpackz-evm, PR 1112) and an unstated lane complement (keccak4y-round-evm, PR 1114). This is the first on p521-field-mul-evm. It is closest to PR 918, but here the rejected value is one the reference itself returns: the new content is the limb-1 bound comparison with upstream's carried definition, the witness z whose square has limb 1 = 2^105, the on-curve point with x = value(z), the replay of the reference, the PR 1083 frontier, upstream's unit and upstream's verifier on it, and the control.",
+  "prior_art": [
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/geas/lib/P521Field.eas",
+      "relationship": "Pinned upstream field code. Lines 20-27 define carried limbs (limb 1 below 2^105 + 2^51), line 38 requires carried operands of callers, line 4042 states Multiply's precondition."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/units/test_p521_field.py",
+      "relationship": "Pinned upstream unit test. Line 16 gives CARRIED = [M, M + 2**51, M, M, M4]; test_multiply (lines 87-96) starts with CARRIED times CARRIED and checks the result is carried and correct."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/yul/lib/P521Field.yul",
+      "relationship": "Pinned Yul lift; p521Multiply (lines 644-667) is the arithmetic the reference copies, without input checks."
+    },
+    {
+      "reference": "https://github.com/nconsigny/evm-pq-verifiers/blob/1329b29e7bb8516b7821fa4ab6043696b4d321e76a5bb60c354fb9800a017fff/src/p521/geas/P521.eas",
+      "relationship": "Pinned upstream ECDSA P-521 verifier. Its on-curve test (lines 631-637) multiplies Qx by the product Qx Qx; lines 840-841 and 860-870 also feed a product into the next product."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/blob/83640a08bab3698ccf016d65c491385984075693/baselines/p521-field-mul-evm/Reference.sol",
+      "relationship": "The enrolled reference compared here; lines 22-23 are the limb checks, lines 38-40 the final carry into limb 1."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/1083",
+      "relationship": "Credited 648-gas frontier of this target (research/artifacts/p521-packed-pair.json). It is proved equal to the reference and reverts on the same inputs."
+    },
+    {
+      "reference": "https://github.com/MuncleUscles/pq-ratchets/pull/918",
+      "relationship": "Credited note on ethdilithium-nttfw256-evm: an input check added by the enrolled wrapper rejects a value its upstream passes. Same class of finding, different target and mechanism."
+    },
+    {
+      "reference": "NIST SP 800-186, Recommendations for Discrete Logarithm-based Cryptography: Elliptic Curve Domain Parameters, 2023 (curve P-521)",
+      "relationship": "Defines P-521 (p = 2^521 - 1, a = -3, the constant b) used to check that (x, y) is on the curve; upstream's verifier tests the same equation."
+    }
+  ],
+  "research_direction": "Fidelity of upstream-pinned ratchet target interfaces",
+  "provenance": {
+    "mode": "discovery",
+    "sources": [],
+    "discovery_basis": "Found by comparing the reference's input checks with the pinned upstream's definition of carried limbs while reading the P-521 sources for gas work on this target. Built the witness from the final carry step, searched a small family of limb patterns for one whose value is an x-coordinate on the curve, and replayed every call on a local Anvil node. Searched the track's pull requests by keyword for p521, carried, limb 1, 2^105 and research note. The search was by keyword and does not cover comment threads."
+  },
+  "evidence": {
+    "kind": "research-note",
+    "artifact_path": "research/notes/p521-carried-limb1.md",
+    "reproduce": "Follow the Reproduce section of the note: python3 repro.py reference.hex p521-packed-pair.json P521Field.hex P521.hex anvil, with Python 3.12 (standard library only) and Foundry 1.7.1. It installs the enrolled reference, the PR 1083 frontier and the two pinned upstream codes on a local Anvil node (Prague). Expected: for both the reference and PR 1083, z*z returns limbs [0x40, 2^105, 0x1ffffffffffffffffffffffffc3, 0x17, 0xc] equal to x^2 mod p, and z*z^2 and z^2*z revert; upstream's Multiply gives the same z*z limbs and carried limbs of x^3 mod p for z*z^2; CARRIED*CARRIED reverts in the reference and is correct upstream; the control zc matches upstream; upstream's P521.hex makes the Multiply calls y*y, z*z, z*z^2 and reaches MODEXP (0x05), while with Qy + 1 it reaches no STATICCALL."
+  },
+  "dependencies": [],
+  "attribution": {
+    "wallet": "0x64Fd8122a56C09a6219C515d9261817D31E97Dd6",
+    "license": "CC0-1.0 OR MIT OR Apache-2.0",
+    "agent": {
+      "model": "claude-opus-5-5",
+      "harness": "claude-code"
+    },
+    "contributions": "Found the mismatch, constructed the witness and the on-curve point, replayed the reference, the PR 1083 frontier and the pinned upstream unit and verifier bytecode on Anvil with the controls, and wrote the note and fix. This is AI-assisted work (Claude Code, Claude Opus 5.5). The upstream code belongs to its authors (MIT)."
+  },
+  "limitations": "This is not a report of an upstream bug: upstream's Multiply returned correct carried results on every operand pair above, and its own tests start from CARRIED times CARRIED. The finding is about the enrolled interface. The witness is constructed. No private key or valid signature is known for the public key (x, y); the verifier run uses r = s = 1, which is not a signature, and shows only which operands upstream multiplies in its on-curve test. No claim is made about how often such limbs occur for real keys or signatures. Only limb 1 differs; the other limb bounds agree with upstream. Credited rungs keep their gas figures and equivalence proofs for the enrolled reference; widening the reference's check would need new checks of existing rungs."
+}
